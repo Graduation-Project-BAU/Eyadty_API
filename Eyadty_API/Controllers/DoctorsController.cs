@@ -33,5 +33,27 @@ namespace Eyadty_API.Controllers
 
             return Ok(doctors);
         }
+        [HttpGet("{id:int}")]
+        public async Task<ActionResult<DoctorResponseDto>> GetDoctorById(int id)
+        {
+            var doctor = await _context.Doctors
+                .AsNoTracking()
+                .Where(d => d.Id == id)
+                .Select(d => new DoctorResponseDto
+                {
+                    Id = d.Id,
+                    FullName = d.User.FullName,
+                    Specialty = d.Specialty,
+                    AppointmentDurationMinutes = d.AppointmentDurationMinutes
+                })
+                .FirstOrDefaultAsync();
+
+            if (doctor is null)
+            {
+                return NotFound();
+            }
+
+            return Ok(doctor);
+        }
     }
 }
