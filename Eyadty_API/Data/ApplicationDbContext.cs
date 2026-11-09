@@ -1,6 +1,6 @@
-﻿using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
+﻿using Eyadty_API.Models;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
-using Eyadty_API.Models;
 
 namespace Eyadty_API.Data
 {
@@ -8,7 +8,29 @@ namespace Eyadty_API.Data
     {
         public ApplicationDbContext(DbContextOptions options) : base(options)
         {
+        }
 
+        public DbSet<Doctor> Doctors { get; set; }
+
+        protected override void OnModelCreating(ModelBuilder builder)
+        {
+            base.OnModelCreating(builder);
+
+            builder.Entity<Doctor>(doctor =>
+            {
+                doctor.HasOne(d => d.User)
+                    .WithOne()
+                    .HasForeignKey<Doctor>(d => d.UserId)
+                    .IsRequired()
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                doctor.ToTable("Doctors", table =>
+                {
+                    table.HasCheckConstraint(
+                        "CK_Doctors_AppointmentDurationMinutes_Positive",
+                        "[AppointmentDurationMinutes] > 0");
+                });
+            });
         }
     }
 }
