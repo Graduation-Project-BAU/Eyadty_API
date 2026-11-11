@@ -134,7 +134,34 @@ namespace Eyadty_API.Controllers
             };
             return Ok(departmentResponseDto);
         }
+        [HttpDelete("{id:int}")]
+        [Authorize(Roles = "Admin")]
+        public async Task<IActionResult> DeleteDepartment(int id)
+        {
+            var department = await _context.Departments.FindAsync(id);
+            if (department == null)
+            {
+                return NotFound();
+            }
+            var hasDoctors = await _context.Doctors.AnyAsync(d => d.DepartmentId == id);
+            if (hasDoctors)
+            {
+                return Conflict("This department cannot be deleted because doctors are assigned to it.");
+            }
+            _context.Departments.Remove(department);
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+             catch (DbUpdateException ex)
+             when (ex.InnerException is SqlException sqlException
+             && sqlException.Number == 547)
+            {
+                return Conflict("Cannot delete the department because it has related data.");
+            }
 
+            return NoContent();
+        }
 
     }
 }
