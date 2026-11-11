@@ -1,8 +1,10 @@
 ﻿using Eyadty_API.Data;
 using Eyadty_API.DTOs.Departments;
+using Eyadty_API.Models;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-
+using Microsoft.Data.SqlClient;
 namespace Eyadty_API.Controllers
 {
     [ApiController]
@@ -49,6 +51,48 @@ namespace Eyadty_API.Controllers
                 return NotFound();
             }
             return Ok(department);
+        }
+        [HttpPost]
+        [Authorize(Roles = "Admin")]
+
+        public async Task<ActionResult<DepartmentResponseDto>> CreateDepartment([FromBody] CreateDepartmentDto createDepartmentDto)
+        {
+            var name = createDepartmentDto.Name.Trim();
+            var description = createDepartmentDto.Description.Trim();
+
+            var nameExists = await _context.Departments.AnyAsync(d => d.Name == name);
+            if(nameExists)
+            {
+                return Conflict($"Department with name '{name}' already exists.");
+            }
+            var department = new Department
+            {
+
+                Name = name,
+                Description = description,
+                IsBookingEnabled = createDepartmentDto.IsBookingEnabled
+            };
+            _context.Departments.Add(department);
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateException ex)
+            when (ex.InnerException is SqlException sqlException
+             && (sqlException.Number == 2601
+                 || sqlException.Number == 2627))
+            {
+                return Conflict($"Department with name '{name}' already exists.");
+            }
+            var departmentResponseDto = new DepartmentResponseDto
+            {
+                Id = department.Id,
+                Name = department.Name,
+                Description = department.Description,
+                IsBookingEnabled = department.IsBookingEnabled
+            };
+
+            return CreatedAtAction(nameof(GetDepartmentById), new { id = department.Id }, departmentResponseDto);
         }
 
 
