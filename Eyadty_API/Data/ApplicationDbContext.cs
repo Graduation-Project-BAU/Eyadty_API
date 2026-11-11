@@ -11,6 +11,7 @@ namespace Eyadty_API.Data
         }
 
         public DbSet<Doctor> Doctors { get; set; }
+        public DbSet<Department> Departments { get; set; }
 
         protected override void OnModelCreating(ModelBuilder builder)
         {
@@ -18,6 +19,11 @@ namespace Eyadty_API.Data
 
             builder.Entity<Doctor>(doctor =>
             {
+                doctor.HasOne(d => d.Department)
+                    .WithMany(dep => dep.Doctors)
+                    .HasForeignKey(d => d.DepartmentId)
+                    .IsRequired()
+                    .OnDelete(DeleteBehavior.Restrict);
                 doctor.HasOne(d => d.User)
                     .WithOne()
                     .HasForeignKey<Doctor>(d => d.UserId)
@@ -30,6 +36,10 @@ namespace Eyadty_API.Data
                         "CK_Doctors_AppointmentDurationMinutes_Positive",
                         "[AppointmentDurationMinutes] > 0");
                 });
+            });
+            builder.Entity<Department>(department =>
+            {
+                department.HasIndex(d => d.Name).IsUnique();
             });
         }
     }
