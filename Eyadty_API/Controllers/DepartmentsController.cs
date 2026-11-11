@@ -94,6 +94,46 @@ namespace Eyadty_API.Controllers
 
             return CreatedAtAction(nameof(GetDepartmentById), new { id = department.Id }, departmentResponseDto);
         }
+        [HttpPut("{id:int}")]
+        [Authorize(Roles = "Admin")]
+        public async Task<ActionResult<DepartmentResponseDto>> UpdateDepartment(int id, [FromBody] UpdateDepartmentDto updateDepartmentDto)
+        {
+            var department = await _context.Departments.FindAsync(id);
+            if (department == null)
+            {
+                return NotFound();
+            }
+            var name = updateDepartmentDto.Name.Trim();
+            var description = updateDepartmentDto.Description.Trim();
+            var nameExists = await _context.Departments.AnyAsync(d => d.Name == name && d.Id != id);
+            if (nameExists)
+            {
+                return Conflict($"Department with name '{name}' already exists.");
+            }
+            department.Name = name;
+            department.Description = description;
+            department.IsBookingEnabled =
+            updateDepartmentDto.IsBookingEnabled.Value;
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateException ex)
+                when (ex.InnerException is SqlException sqlException
+                 && (sqlException.Number == 2601
+                     || sqlException.Number == 2627))
+            {
+                return Conflict($"Department with name '{name}' already exists.");
+            }
+            var departmentResponseDto = new DepartmentResponseDto
+            {
+                Id = department.Id,
+                Name = department.Name,
+                Description = department.Description,
+                IsBookingEnabled = department.IsBookingEnabled
+            };
+            return Ok(departmentResponseDto);
+        }
 
 
     }
