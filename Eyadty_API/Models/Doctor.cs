@@ -15,5 +15,9 @@ namespace Eyadty_API.Models
         public string Specialty { get; set; } = string.Empty;
 
         public int AppointmentDurationMinutes { get; set; }
+
+        public int DepartmentId { get; set; }
+
+        public Department Department { get; set; } = null!;
     }
 }
