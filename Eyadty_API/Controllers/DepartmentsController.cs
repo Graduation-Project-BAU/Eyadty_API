@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Data.SqlClient;
+using Eyadty_API.DTOs.Doctors;
 namespace Eyadty_API.Controllers
 {
     [ApiController]
@@ -54,6 +55,28 @@ namespace Eyadty_API.Controllers
         }
         [HttpPost]
         [Authorize(Roles = "Admin")]
+
+        [HttpGet("{departmentId:int}/doctors")]
+        public async Task<ActionResult<List<DoctorResponseDto>>> GetDepartmentDoctors(int departmentId)
+        {
+            var department = await _context.Departments.FindAsync(departmentId);
+            if (department == null)
+            {
+                return NotFound($"Department with ID {departmentId} not found.");
+            }
+            var doctors = await _context.Doctors
+                .AsNoTracking()
+                .Where(d => d.DepartmentId == departmentId)
+                .Select(d => new DoctorResponseDto
+                {
+                    Id = d.Id,
+                    FullName = d.User.FullName,
+                    Specialty = d.Specialty,
+                    AppointmentDurationMinutes = d.AppointmentDurationMinutes
+                })
+                .ToListAsync();
+            return Ok(doctors);
+        }
 
         public async Task<ActionResult<DepartmentResponseDto>> CreateDepartment([FromBody] CreateDepartmentDto createDepartmentDto)
         {
