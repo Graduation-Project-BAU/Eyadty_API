@@ -2,6 +2,9 @@
 using Eyadty_API.DTOs.Doctors;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Eyadty_API.Models;
+using Microsoft.AspNetCore.Identity;
+
 
 namespace Eyadty_API.Controllers
 {
@@ -10,10 +13,16 @@ namespace Eyadty_API.Controllers
     public class DoctorsController : ControllerBase
     {
         private readonly ApplicationDbContext _context;
+        private readonly UserManager<ApplicationUser> _userManager;
+        private readonly RoleManager<IdentityRole> _roleManager;
 
-        public DoctorsController(ApplicationDbContext context)
+
+        public DoctorsController(ApplicationDbContext context, UserManager<ApplicationUser> userManager,
+    RoleManager<IdentityRole> roleManager)
         {
             _context = context;
+            _userManager = userManager;
+            _roleManager = roleManager;
         }
 
         [HttpGet]
