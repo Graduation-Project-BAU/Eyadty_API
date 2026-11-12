@@ -2,6 +2,7 @@
 using Eyadty_API.DTO.Doctors;
 using Eyadty_API.DTOs.Doctors;
 using Eyadty_API.Models;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -67,6 +68,7 @@ namespace Eyadty_API.Controllers
         }
 
         [HttpPost]
+        [Authorize(Roles = "Admin")]
         public async Task<ActionResult<DoctorResponseDto>> CreateDoctor(
             [FromBody] CreateDoctorDto createDoctorDto)
         {
@@ -157,6 +159,7 @@ namespace Eyadty_API.Controllers
         }
 
         [HttpPut("{id:int}")]
+        [Authorize(Roles = "Admin")]
         public async Task<IActionResult> UpdateDoctor(
             int id,
             [FromBody] UpdateDoctorDto updateDoctorDto)
@@ -211,6 +214,7 @@ namespace Eyadty_API.Controllers
 
 
         [HttpDelete("{id:int}")]
+        [Authorize(Roles = "Admin")]
         public async Task<IActionResult> DeleteDoctor(int id)
         {
            
