@@ -22,5 +22,11 @@ namespace Eyadty_API.DTOs.Doctors
 
         [Range(1, int.MaxValue)]
         public int AppointmentDurationMinutes { get; set; }
+
+
+        [Range(1, int.MaxValue)]
+        public int DepartmentId { get; set; }
+
+
     }
 }
