@@ -64,5 +64,96 @@ namespace Eyadty_API.Controllers
 
             return Ok(doctor);
         }
+
+        [HttpPost]
+        public async Task<ActionResult<DoctorResponseDto>> CreateDoctor(
+            [FromBody] CreateDoctorDto createDoctorDto)
+        {
+            
+            var department = await _context.Departments
+                .FindAsync(createDoctorDto.DepartmentId);
+
+            if (department == null)
+            {
+                return BadRequest("Department does not exist.");
+            }
+
+          
+            var emailExists = await _userManager.FindByEmailAsync(
+                createDoctorDto.Email);
+
+            if (emailExists != null)
+            {
+                return Conflict("Email is already registered.");
+            }
+
+            var user = new ApplicationUser
+            {
+                UserName = createDoctorDto.Email,
+                Email = createDoctorDto.Email,
+                FullName = createDoctorDto.FullName.Trim()
+            };
+
+            var userResult = await _userManager.CreateAsync(
+                user, createDoctorDto.Password);
+
+            if (!userResult.Succeeded)
+            {
+                return BadRequest(userResult.Errors);
+            }
+
+            
+            if (!await _roleManager.RoleExistsAsync("Doctor"))
+            {
+                await _roleManager.CreateAsync(new IdentityRole("Doctor"));
+            }
+
+           
+            var roleResult = await _userManager.AddToRoleAsync(user, "Doctor");
+
+            if (!roleResult.Succeeded)
+            {
+                await _userManager.DeleteAsync(user);
+                return BadRequest(roleResult.Errors);
+            }
+
+          
+            var doctor = new Doctor
+            {
+                UserId = user.Id,
+                Specialty = createDoctorDto.Specialty.Trim(),
+                AppointmentDurationMinutes =
+                    createDoctorDto.AppointmentDurationMinutes,
+                DepartmentId = createDoctorDto.DepartmentId
+            };
+
+            _context.Doctors.Add(doctor);
+
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch
+            {
+                await _userManager.DeleteAsync(user);
+                throw;
+            }
+
+            
+            var response = new DoctorResponseDto
+            {
+                Id = doctor.Id,
+                FullName = user.FullName,
+                Specialty = doctor.Specialty,
+                AppointmentDurationMinutes =
+                    doctor.AppointmentDurationMinutes
+            };
+
+            return CreatedAtAction(
+                nameof(GetDoctorById),
+                new { id = doctor.Id },
+                response);
+        }
+
     }
 }
