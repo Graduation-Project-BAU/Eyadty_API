@@ -210,5 +210,40 @@ namespace Eyadty_API.Controllers
         }
 
 
+        [HttpDelete("{id:int}")]
+        public async Task<IActionResult> DeleteDoctor(int id)
+        {
+           
+            var doctor = await _context.Doctors.FindAsync(id);
+
+            if (doctor == null)
+            {
+                return NotFound("Doctor not found.");
+            }
+
+          
+            var user = await _userManager.FindByIdAsync(doctor.UserId);
+
+            if (user == null)
+            {
+                return NotFound("Doctor user account not found.");
+            }
+
+         
+            _context.Doctors.Remove(doctor);
+
+            await _context.SaveChangesAsync();
+
+          
+            var result = await _userManager.DeleteAsync(user);
+
+            if (!result.Succeeded)
+            {
+                return BadRequest(result.Errors);
+            }
+
+            return NoContent();
+        }
+
     }
 }
