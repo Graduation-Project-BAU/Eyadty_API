@@ -1,9 +1,10 @@
 ﻿using Eyadty_API.Data;
+using Eyadty_API.DTO.Doctors;
 using Eyadty_API.DTOs.Doctors;
-using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 using Eyadty_API.Models;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 
 namespace Eyadty_API.Controllers
@@ -154,6 +155,60 @@ namespace Eyadty_API.Controllers
                 new { id = doctor.Id },
                 response);
         }
+
+        [HttpPut("{id:int}")]
+        public async Task<IActionResult> UpdateDoctor(
+            int id,
+            [FromBody] UpdateDoctorDto updateDoctorDto)
+        {
+           
+            var doctor = await _context.Doctors.FindAsync(id);
+
+            if (doctor == null)
+            {
+                return NotFound("Doctor not found.");
+            }
+
+         
+            var department = await _context.Departments
+                .FindAsync(updateDoctorDto.DepartmentId);
+
+            if (department == null)
+            {
+                return BadRequest("Department does not exist.");
+            }
+
+            
+            var user = await _userManager.FindByIdAsync(doctor.UserId);
+
+            if (user == null)
+            {
+                return NotFound("Doctor user account not found.");
+            }
+
+            
+            user.FullName = updateDoctorDto.FullName.Trim();
+
+            var userResult = await _userManager.UpdateAsync(user);
+
+            if (!userResult.Succeeded)
+            {
+                return BadRequest(userResult.Errors);
+            }
+
+            
+            doctor.Specialty = updateDoctorDto.Specialty.Trim();
+
+            doctor.AppointmentDurationMinutes =
+                updateDoctorDto.AppointmentDurationMinutes;
+
+            doctor.DepartmentId = updateDoctorDto.DepartmentId;
+
+            await _context.SaveChangesAsync();
+
+            return NoContent();
+        }
+
 
     }
 }
