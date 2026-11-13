@@ -53,8 +53,7 @@ namespace Eyadty_API.Controllers
             }
             return Ok(department);
         }
-        [HttpPost]
-        [Authorize(Roles = "Admin")]
+       
 
         [HttpGet("{departmentId:int}/doctors")]
         public async Task<ActionResult<List<DoctorResponseDto>>> GetDepartmentDoctors(int departmentId)
@@ -77,7 +76,8 @@ namespace Eyadty_API.Controllers
                 .ToListAsync();
             return Ok(doctors);
         }
-
+        [HttpPost]
+        [Authorize(Roles = "Admin")]
         public async Task<ActionResult<DepartmentResponseDto>> CreateDepartment([FromBody] CreateDepartmentDto createDepartmentDto)
         {
             var name = createDepartmentDto.Name.Trim();
