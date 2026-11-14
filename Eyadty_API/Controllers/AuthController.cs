@@ -67,5 +67,18 @@ namespace Eyadty_API.Controllers
 
             return StatusCode(201, new { message = "Registration successful." });
         }
+        [HttpPost("login")]
+        public async Task<IActionResult> Login([FromBody] LoginRequestDto request)
+        {
+            var email = request.Email.Trim();
+            var user = await _userManager.FindByEmailAsync(email);
+
+            if (user is null || !await _userManager.CheckPasswordAsync(user, request.Password))
+            {
+                return Unauthorized(new { message = "Invalid email or password." });
+            }
+
+            return Ok(new { message = "Credentials verified." });
+        }
     }
 }
