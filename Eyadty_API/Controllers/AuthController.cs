@@ -3,6 +3,9 @@ using Eyadty_API.DTOs.Auth;
 using Eyadty_API.Models;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.IdentityModel.Tokens;
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
 
 namespace Eyadty_API.Controllers
 {
@@ -67,8 +70,11 @@ namespace Eyadty_API.Controllers
 
             return StatusCode(201, new { message = "Registration successful." });
         }
+
         [HttpPost("login")]
-        public async Task<IActionResult> Login([FromBody] LoginRequestDto request)
+        public async Task<IActionResult> Login(
+            [FromBody] LoginRequestDto request,
+            [FromServices] IConfiguration configuration)
         {
             var email = request.Email.Trim();
             var user = await _userManager.FindByEmailAsync(email);
@@ -78,7 +84,40 @@ namespace Eyadty_API.Controllers
                 return Unauthorized(new { message = "Invalid email or password." });
             }
 
-            return Ok(new { message = "Credentials verified." });
+            var roles = await _userManager.GetRolesAsync(user);
+            var role = roles.FirstOrDefault();
+
+            if (role is null)
+            {
+                return StatusCode(403, new { message = "No role assigned to this account." });
+            }
+
+            var signingKey = configuration["Jwt:SigningKey"];
+
+            if (string.IsNullOrWhiteSpace(signingKey))
+            {
+                return Problem("JWT signing key is not configured.");
+            }
+
+            var key = new SymmetricSecurityKey(Convert.FromBase64String(signingKey));
+            var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
+
+            var token = new JwtSecurityToken(
+                issuer: "Eyadty_API",
+                audience: "Eyadty",
+                claims:
+                [
+                    new Claim(ClaimTypes.NameIdentifier, user.Id),
+                    new Claim(ClaimTypes.Role, role)
+                ],
+                expires: DateTime.UtcNow.AddHours(1),
+                signingCredentials: credentials);
+
+            return Ok(new LoginResponseDto
+            {
+                Token = new JwtSecurityTokenHandler().WriteToken(token),
+                Role = role
+            });
         }
     }
 }
