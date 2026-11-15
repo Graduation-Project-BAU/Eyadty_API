@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-
+using System.ComponentModel.DataAnnotations;
 
 namespace Eyadty_API.Controllers
 {
@@ -308,6 +308,59 @@ namespace Eyadty_API.Controllers
             await transaction.CommitAsync();
 
             return NoContent();
+        }
+        [HttpGet("{id:int}/availability")]
+        public async Task<ActionResult<List<DoctorAvailabilitySlotDto>>> GetAvailability(  int id, [FromQuery, Required] DateOnly? date)
+        {
+            var doctor = await _context.Doctors
+                .AsNoTracking()
+                .Where(d => d.Id == id)
+                .Select(d => new
+                {
+                    d.AppointmentDurationMinutes,
+                    d.Department.IsBookingEnabled
+                })
+                .FirstOrDefaultAsync();
+
+            if (doctor is null)
+            {
+                return NotFound();
+            }
+
+            var slots = new List<DoctorAvailabilitySlotDto>();
+
+            if (!doctor.IsBookingEnabled)
+            {
+                return Ok(slots);
+            }
+
+            var day = date!.Value.DayOfWeek;
+            var hours = await _context.DoctorWorkingHours
+                .AsNoTracking()
+                .Where(h => h.DoctorId == id && h.DayOfWeek == day)
+                .OrderBy(h => h.StartTime)
+                .ToListAsync();
+
+            var duration = TimeSpan.FromMinutes(doctor.AppointmentDurationMinutes);
+
+            foreach (var period in hours)
+            {
+                var start = period.StartTime.ToTimeSpan();
+                var end = period.EndTime.ToTimeSpan();
+
+                while (end - start >= duration)
+                {
+                    var slotEnd = start + duration;
+
+                    slots.Add(new DoctorAvailabilitySlotDto(
+                        TimeOnly.FromTimeSpan(start),
+                        TimeOnly.FromTimeSpan(slotEnd)));
+
+                    start = slotEnd;
+                }
+            }
+
+            return Ok(slots);
         }
     }
 }
