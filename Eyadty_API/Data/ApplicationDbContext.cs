@@ -12,10 +12,18 @@ namespace Eyadty_API.Data
 
         public DbSet<Doctor> Doctors { get; set; }
         public DbSet<Department> Departments { get; set; }
-
+        public DbSet<Patient> Patients { get; set; }
         protected override void OnModelCreating(ModelBuilder builder)
         {
             base.OnModelCreating(builder);
+            builder.Entity<Patient>(patient =>
+            {
+                patient.HasOne(p => p.User)
+                    .WithOne()
+                    .HasForeignKey<Patient>(p => p.UserId)
+                    .IsRequired()
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
 
             builder.Entity<Doctor>(doctor =>
             {
