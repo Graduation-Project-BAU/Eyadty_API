@@ -13,6 +13,7 @@ namespace Eyadty_API.Data
         public DbSet<Doctor> Doctors { get; set; }
         public DbSet<Department> Departments { get; set; }
         public DbSet<Patient> Patients { get; set; }
+        public DbSet<DoctorWorkingHours> DoctorWorkingHours { get; set; }
         protected override void OnModelCreating(ModelBuilder builder)
         {
             base.OnModelCreating(builder);
@@ -48,6 +49,15 @@ namespace Eyadty_API.Data
             builder.Entity<Department>(department =>
             {
                 department.HasIndex(d => d.Name).IsUnique();
+            });
+            builder.Entity<DoctorWorkingHours>(hours =>
+            {
+                hours.HasOne(h => h.Doctor)
+                    .WithMany()
+                    .HasForeignKey(h => h.DoctorId)
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                hours.HasIndex(h => new { h.DoctorId, h.DayOfWeek });
             });
         }
     }
