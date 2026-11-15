@@ -1,0 +1,126 @@
+using System.Data;
+using System.Security.Claims;
+using Eyadty_API.Data;
+using Eyadty_API.DTOs.Appointments;
+using Eyadty_API.Models;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+
+namespace Eyadty_API.Controllers;
+
+[ApiController]
+[Route("api/[controller]")]
+[Authorize(Roles = "Patient")]
+public class AppointmentsController(ApplicationDbContext context) : ControllerBase
+{
+    private static readonly TimeZoneInfo ClinicTimeZone =
+        TimeZoneInfo.FindSystemTimeZoneById("Asia/Amman");
+
+    [HttpPost]
+    public async Task<IActionResult> CreateAppointment(
+        [FromBody] CreateAppointmentDto request, CancellationToken cancellationToken)
+    {
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (userId is null)
+        {
+            return Unauthorized();
+        }
+
+        var patientId = await context.Patients
+            .Where(p => p.UserId == userId)
+            .Select(p => (int?)p.Id)
+            .SingleOrDefaultAsync(cancellationToken);
+        if (patientId is null)
+        {
+            return Forbid();
+        }
+
+        var startsAt = request.StartsAt!.Value.ToUniversalTime();
+        await using var transaction = await context.Database.BeginTransactionAsync(
+            IsolationLevel.Serializable, cancellationToken);
+
+        // Serialize booking requests for this doctor, even when no appointments exist yet.
+        var lockResource = $"Eyadty:Appointments:Doctor:{request.DoctorId}";
+        try
+        {
+            await context.Database.ExecuteSqlInterpolatedAsync($"""
+                DECLARE @result int;
+                EXEC @result = sys.sp_getapplock
+                    @Resource = {lockResource}, @LockMode = 'Exclusive',
+                    @LockOwner = 'Transaction', @LockTimeout = 5000;
+                IF @result < 0 THROW 51000, 'Could not acquire the appointment lock.', 1;
+                """, cancellationToken);
+        }
+        catch (SqlException ex) when (ex.Number == 51000)
+        {
+            return Problem("Booking is temporarily busy. Try again.", statusCode: 503);
+        }
+
+        var doctor = await context.Doctors
+            .Where(d => d.Id == request.DoctorId)
+            .Select(d => new { d.AppointmentDurationMinutes, d.Department.IsBookingEnabled })
+            .SingleOrDefaultAsync(cancellationToken);
+        if (doctor is null)
+        {
+            return NotFound("Doctor not found.");
+        }
+
+        if (!doctor.IsBookingEnabled)
+        {
+            return Conflict("Booking is disabled for this department.");
+        }
+
+        if (startsAt <= DateTimeOffset.UtcNow)
+        {
+            return BadRequest("The appointment must start in the future.");
+        }
+
+        var clinicStart = TimeZoneInfo.ConvertTime(startsAt, ClinicTimeZone);
+        var startTime = clinicStart.TimeOfDay;
+        var duration = TimeSpan.FromMinutes(doctor.AppointmentDurationMinutes);
+        var hours = await context.DoctorWorkingHours
+            .AsNoTracking()
+            .Where(h => h.DoctorId == request.DoctorId && h.DayOfWeek == clinicStart.DayOfWeek)
+            .ToListAsync(cancellationToken);
+
+        var matchesSlot = hours.Any(h =>
+            startTime >= h.StartTime.ToTimeSpan() &&
+            h.EndTime.ToTimeSpan() - startTime >= duration &&
+            (startTime - h.StartTime.ToTimeSpan()).Ticks % duration.Ticks == 0);
+        if (!matchesSlot)
+        {
+            return BadRequest("The start time must match a slot in the doctor's working hours.");
+        }
+
+        var endsAt = startsAt + duration;
+        var overlaps = await context.Appointments.AnyAsync(a =>
+            a.DoctorId == request.DoctorId && a.StartsAt < endsAt && a.EndsAt > startsAt,
+            cancellationToken);
+        if (overlaps)
+        {
+            return Conflict("The requested slot is already booked.");
+        }
+
+        var appointment = new Appointment
+        {
+            DoctorId = request.DoctorId,
+            PatientId = patientId.Value,
+            StartsAt = startsAt,
+            EndsAt = endsAt
+        };
+
+        context.Appointments.Add(appointment);
+        await context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        return StatusCode(StatusCodes.Status201Created, new
+        {
+            appointment.Id,
+            appointment.DoctorId,
+            appointment.StartsAt,
+            appointment.EndsAt
+        });
+    }
+}
