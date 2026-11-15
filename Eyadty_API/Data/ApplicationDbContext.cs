@@ -14,6 +14,7 @@ namespace Eyadty_API.Data
         public DbSet<Department> Departments { get; set; }
         public DbSet<Patient> Patients { get; set; }
         public DbSet<DoctorWorkingHours> DoctorWorkingHours { get; set; }
+        public DbSet<Appointment> Appointments { get; set; }
         protected override void OnModelCreating(ModelBuilder builder)
         {
             base.OnModelCreating(builder);
@@ -58,6 +59,25 @@ namespace Eyadty_API.Data
                     .OnDelete(DeleteBehavior.Cascade);
 
                 hours.HasIndex(h => new { h.DoctorId, h.DayOfWeek });
+            });
+            builder.Entity<Appointment>(appointment =>
+            {
+                appointment.HasOne(a => a.Patient)
+                    .WithMany()
+                    .HasForeignKey(a => a.PatientId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                appointment.HasOne(a => a.Doctor)
+                    .WithMany()
+                    .HasForeignKey(a => a.DoctorId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                appointment.HasIndex(a => new { a.DoctorId, a.StartsAt });
+
+                appointment.ToTable(table =>
+                    table.HasCheckConstraint(
+                        "CK_Appointments_TimeRange",
+                        "[EndsAt] > [StartsAt]"));
             });
         }
     }
