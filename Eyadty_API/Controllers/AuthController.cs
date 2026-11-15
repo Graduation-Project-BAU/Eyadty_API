@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.IdentityModel.Tokens;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
+using System.Text;
 
 namespace Eyadty_API.Controllers
 {
@@ -92,14 +93,14 @@ namespace Eyadty_API.Controllers
                 return StatusCode(403, new { message = "No role assigned to this account." });
             }
 
-            var signingKey = configuration["Jwt:SigningKey"];
+            var signingKey = configuration["ApiSettings:SigningKey"];
 
             if (string.IsNullOrWhiteSpace(signingKey))
             {
                 return Problem("JWT signing key is not configured.");
             }
 
-            var key = new SymmetricSecurityKey(Convert.FromBase64String(signingKey));
+            var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(signingKey));
             var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
 
             var token = new JwtSecurityToken(

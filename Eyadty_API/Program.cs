@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Scalar.AspNetCore;
 using System.Security.Claims;
+using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -19,7 +20,7 @@ builder.Services
     .AddIdentity<ApplicationUser, IdentityRole>()
     .AddEntityFrameworkStores<ApplicationDbContext>();
 
-var signingKey = builder.Configuration["Jwt:SigningKey"]
+var signingKey = builder.Configuration["ApiSettings:SigningKey"]
     ?? throw new InvalidOperationException("JWT signing key is not configured.");
 
 builder.Services
@@ -35,7 +36,7 @@ builder.Services
         {
             ValidateIssuerSigningKey = true,
             IssuerSigningKey = new SymmetricSecurityKey(
-                Convert.FromBase64String(signingKey)),
+            Encoding.UTF8.GetBytes(signingKey)),
             ValidateIssuer = true,
             ValidIssuer = "Eyadty_API",
             ValidateAudience = true,
