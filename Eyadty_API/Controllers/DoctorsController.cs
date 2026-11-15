@@ -72,7 +72,7 @@ namespace Eyadty_API.Controllers
         public async Task<ActionResult<DoctorResponseDto>> CreateDoctor(
             [FromBody] CreateDoctorDto createDoctorDto)
         {
-            
+
             var department = await _context.Departments
                 .FindAsync(createDoctorDto.DepartmentId);
 
@@ -81,7 +81,7 @@ namespace Eyadty_API.Controllers
                 return BadRequest("Department does not exist.");
             }
 
-          
+
             var emailExists = await _userManager.FindByEmailAsync(
                 createDoctorDto.Email);
 
@@ -105,13 +105,13 @@ namespace Eyadty_API.Controllers
                 return BadRequest(userResult.Errors);
             }
 
-            
+
             if (!await _roleManager.RoleExistsAsync("Doctor"))
             {
                 await _roleManager.CreateAsync(new IdentityRole("Doctor"));
             }
 
-           
+
             var roleResult = await _userManager.AddToRoleAsync(user, "Doctor");
 
             if (!roleResult.Succeeded)
@@ -120,7 +120,7 @@ namespace Eyadty_API.Controllers
                 return BadRequest(roleResult.Errors);
             }
 
-          
+
             var doctor = new Doctor
             {
                 UserId = user.Id,
@@ -142,7 +142,7 @@ namespace Eyadty_API.Controllers
                 throw;
             }
 
-            
+
             var response = new DoctorResponseDto
             {
                 Id = doctor.Id,
@@ -164,7 +164,7 @@ namespace Eyadty_API.Controllers
             int id,
             [FromBody] UpdateDoctorDto updateDoctorDto)
         {
-           
+
             var doctor = await _context.Doctors.FindAsync(id);
 
             if (doctor == null)
@@ -172,7 +172,7 @@ namespace Eyadty_API.Controllers
                 return NotFound("Doctor not found.");
             }
 
-         
+
             var department = await _context.Departments
                 .FindAsync(updateDoctorDto.DepartmentId);
 
@@ -181,7 +181,7 @@ namespace Eyadty_API.Controllers
                 return BadRequest("Department does not exist.");
             }
 
-            
+
             var user = await _userManager.FindByIdAsync(doctor.UserId);
 
             if (user == null)
@@ -189,7 +189,7 @@ namespace Eyadty_API.Controllers
                 return NotFound("Doctor user account not found.");
             }
 
-            
+
             user.FullName = updateDoctorDto.FullName.Trim();
 
             var userResult = await _userManager.UpdateAsync(user);
@@ -199,7 +199,7 @@ namespace Eyadty_API.Controllers
                 return BadRequest(userResult.Errors);
             }
 
-            
+
             doctor.Specialty = updateDoctorDto.Specialty.Trim();
 
             doctor.AppointmentDurationMinutes =
@@ -217,7 +217,7 @@ namespace Eyadty_API.Controllers
         [Authorize(Roles = "Admin")]
         public async Task<IActionResult> DeleteDoctor(int id)
         {
-           
+
             var doctor = await _context.Doctors.FindAsync(id);
 
             if (doctor == null)
@@ -225,7 +225,7 @@ namespace Eyadty_API.Controllers
                 return NotFound("Doctor not found.");
             }
 
-          
+
             var user = await _userManager.FindByIdAsync(doctor.UserId);
 
             if (user == null)
@@ -233,12 +233,12 @@ namespace Eyadty_API.Controllers
                 return NotFound("Doctor user account not found.");
             }
 
-         
+
             _context.Doctors.Remove(doctor);
 
             await _context.SaveChangesAsync();
 
-          
+
             var result = await _userManager.DeleteAsync(user);
 
             if (!result.Succeeded)
@@ -249,5 +249,65 @@ namespace Eyadty_API.Controllers
             return NoContent();
         }
 
+    
+   [HttpPut("{id:int}/working-hours")]
+        [Authorize(Roles = "Admin")]
+        public async Task<IActionResult> SetWorkingHours(
+    int id,
+    [FromBody] SetDoctorWorkingHoursDto request)
+        {
+            var doctorExists = await _context.Doctors.AnyAsync(d => d.Id == id);
+            if (!doctorExists)
+            {
+                return NotFound();
+            }
+
+            if (request.Hours.Any(h =>
+                h is null ||
+                h.DayOfWeek is not { } day ||
+                !Enum.IsDefined(day) ||
+                h.StartTime is not { } start ||
+                h.EndTime is not { } end ||
+                start >= end))
+            {
+                return BadRequest("Each period must have a valid day and a start time before its end time.");
+            }
+
+            var hours = request.Hours
+                .Select(h => new DoctorWorkingHours
+                {
+                    DoctorId = id,
+                    DayOfWeek = h.DayOfWeek!.Value,
+                    StartTime = h.StartTime!.Value,
+                    EndTime = h.EndTime!.Value
+                })
+                .OrderBy(h => h.DayOfWeek)
+                .ThenBy(h => h.StartTime)
+                .ToList();
+
+            for (var i = 1; i < hours.Count; i++)
+            {
+                var previous = hours[i - 1];
+                var current = hours[i];
+
+                if (previous.DayOfWeek == current.DayOfWeek &&
+                    current.StartTime < previous.EndTime)
+                {
+                    return BadRequest("Working hours on the same day must not overlap.");
+                }
+            }
+
+            await using var transaction = await _context.Database.BeginTransactionAsync();
+
+            await _context.DoctorWorkingHours
+                .Where(h => h.DoctorId == id)
+                .ExecuteDeleteAsync();
+
+            _context.DoctorWorkingHours.AddRange(hours);
+            await _context.SaveChangesAsync();
+            await transaction.CommitAsync();
+
+            return NoContent();
+        }
     }
 }
