@@ -15,5 +15,8 @@ namespace Eyadty_API.DTOs.Auth
 
         [Required]
         public string Password { get; set; } = string.Empty;
+
+        [Required]
+        public DateOnly? DateOfBirth { get; set; }
     }
 }

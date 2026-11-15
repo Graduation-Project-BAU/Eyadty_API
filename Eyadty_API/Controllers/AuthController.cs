@@ -66,6 +66,14 @@ namespace Eyadty_API.Controllers
             {
                 return Problem("Could not assign the Patient role.");
             }
+            var patient = new Patient
+            {
+                UserId = user.Id,
+                DateOfBirth = request.DateOfBirth!.Value
+
+            };
+            _context.Patients.Add(patient);
+            await _context.SaveChangesAsync();
 
             await transaction.CommitAsync();
 

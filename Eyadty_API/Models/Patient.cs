@@ -7,6 +7,6 @@
 
         public ApplicationUser User { get; set; } = null!;
 
-        public DateOnly? DateOfBirth { get; set; }
+        public DateOnly DateOfBirth { get; set; }
     }
 }
