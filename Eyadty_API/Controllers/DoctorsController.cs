@@ -333,8 +333,40 @@ namespace Eyadty_API.Controllers
             {
                 return Ok(slots);
             }
+            if(date is null)
+            {
+                return BadRequest("Date query parameter is required.");
+            }
+            var clinicTimeZone = TimeZoneInfo.FindSystemTimeZoneById("Asia/Amman");
+            var now = DateTimeOffset.UtcNow;
+            var clinicNow = TimeZoneInfo.ConvertTime(now, clinicTimeZone);
+            var requestedDate = date.Value;
+            var clinicToday = DateOnly.FromDateTime(clinicNow.DateTime);
 
-            var day = date!.Value.DayOfWeek;
+            if (requestedDate < clinicToday)
+            {
+                return BadRequest("Date cannot be in the past.");
+            }
+            if (requestedDate == DateOnly.MaxValue)
+            {
+                return BadRequest("Date is out of range.");
+            }
+            var dayStartLocal = requestedDate.ToDateTime(TimeOnly.MinValue);
+            var dayEndLocal = requestedDate.AddDays(1).ToDateTime(TimeOnly.MinValue);
+
+            var dayStartUtc = new DateTimeOffset(
+                TimeZoneInfo.ConvertTimeToUtc(dayStartLocal, clinicTimeZone));
+            var dayEndUtc = new DateTimeOffset(
+                TimeZoneInfo.ConvertTimeToUtc(dayEndLocal, clinicTimeZone));
+            var bookings = await _context.Appointments
+            .AsNoTracking()
+            .Where(a => a.DoctorId == id
+             && a.StartsAt < dayEndUtc
+             && a.EndsAt > dayStartUtc)
+            .Select(a => new { a.StartsAt, a.EndsAt })
+            .ToListAsync();
+ 
+            var day = requestedDate.DayOfWeek;
             var hours = await _context.DoctorWorkingHours
                 .AsNoTracking()
                 .Where(h => h.DoctorId == id && h.DayOfWeek == day)
@@ -352,9 +384,24 @@ namespace Eyadty_API.Controllers
                 {
                     var slotEnd = start + duration;
 
-                    slots.Add(new DoctorAvailabilitySlotDto(
-                        TimeOnly.FromTimeSpan(start),
-                        TimeOnly.FromTimeSpan(slotEnd)));
+                    var slotStartTime = TimeOnly.FromTimeSpan(start);
+                    var slotEndTime = TimeOnly.FromTimeSpan(slotEnd);
+
+                    var slotStartLocal = requestedDate.ToDateTime(slotStartTime);
+                    var slotEndLocal = requestedDate.ToDateTime(slotEndTime);
+
+                    var slotStartUtc = new DateTimeOffset(
+                        TimeZoneInfo.ConvertTimeToUtc(slotStartLocal, clinicTimeZone));
+                    var slotEndUtc = new DateTimeOffset(
+                        TimeZoneInfo.ConvertTimeToUtc(slotEndLocal, clinicTimeZone));
+
+                    var overlaps = bookings.Any(b =>
+                        b.StartsAt < slotEndUtc && b.EndsAt > slotStartUtc);
+
+                    if (slotStartUtc > now && !overlaps)
+                    {
+                        slots.Add(new DoctorAvailabilitySlotDto(slotStartTime, slotEndTime));
+                    }
 
                     start = slotEnd;
                 }
