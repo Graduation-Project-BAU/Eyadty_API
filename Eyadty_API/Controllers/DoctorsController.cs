@@ -409,5 +409,41 @@ namespace Eyadty_API.Controllers
 
             return Ok(slots);
         }
+
+        [HttpGet("me/appointments")]
+        [Authorize(Roles = "Doctor")]
+        public async Task<IActionResult> GetMyAppointments(CancellationToken cancellationToken)
+        {
+            var userId = _userManager.GetUserId(User);
+            if (userId is null)
+            {
+                return Unauthorized();
+            }
+            var doctor = await _context.Doctors
+                .AsNoTracking()
+                .Where(d => d.UserId == userId)
+                .Select(d => new { d.Id })
+                .FirstOrDefaultAsync(cancellationToken);
+            if (doctor is null)
+            {
+                return NotFound("Doctor not found.");
+            }
+          
+            
+            var appointments = await _context.Appointments
+                .AsNoTracking()
+                .Where(a => a.DoctorId == doctor.Id)
+                .OrderBy(a => a.StartsAt)
+                .Select(a => new
+                {
+                    a.Id,
+                    a.PatientId,
+                    PatientName = a.Patient.User.FullName,
+                    a.StartsAt,
+                    a.EndsAt
+                })
+                .ToListAsync(cancellationToken);
+            return Ok(appointments);
+        }
     }
 }
