@@ -123,4 +123,35 @@ public class AppointmentsController(ApplicationDbContext context) : ControllerBa
             appointment.EndsAt
         });
     }
+
+    [HttpGet("me")]
+    public async Task<IActionResult> GetAppointments(CancellationToken cancellationToken)
+    {
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (userId is null)
+        {
+            return Unauthorized();
+        }
+        var patientId = await context.Patients
+            .Where(p => p.UserId == userId)
+            .Select(p => (int?)p.Id)
+            .SingleOrDefaultAsync(cancellationToken);
+        if (patientId is null)
+        {
+            return Forbid();
+        }
+        var appointments = await context.Appointments
+            .AsNoTracking()
+            .Where(a => a.PatientId == patientId.Value)
+            .Select(a => new
+            {
+                a.Id,
+                a.DoctorId,
+                Doctor = a.Doctor.User.FullName,
+                a.StartsAt,
+                a.EndsAt
+            })
+            .ToListAsync(cancellationToken);
+        return Ok(appointments);
+    }
 }
