@@ -59,19 +59,29 @@ public class AppointmentsController(ApplicationDbContext context) : ControllerBa
         }
 
         var doctor = await context.Doctors
-            .Where(d => d.Id == request.DoctorId)
-            .Select(d => new { d.AppointmentDurationMinutes, d.Department.IsBookingEnabled })
-            .SingleOrDefaultAsync(cancellationToken);
+     .Where(d => d.Id == request.DoctorId)
+     .Select(d => new
+     {
+         d.AppointmentDurationMinutes,
+         DoctorBookingEnabled = d.IsBookingEnabled,
+         DepartmentBookingEnabled = d.Department.IsBookingEnabled
+     })
+     .SingleOrDefaultAsync(cancellationToken);
+
         if (doctor is null)
         {
             return NotFound("Doctor not found.");
         }
 
-        if (!doctor.IsBookingEnabled)
+        if (!doctor.DepartmentBookingEnabled)
         {
             return Conflict("Booking is disabled for this department.");
         }
 
+        if (!doctor.DoctorBookingEnabled)
+        {
+            return Conflict("Booking is disabled for this doctor.");
+        }
         if (startsAt <= DateTimeOffset.UtcNow)
         {
             return BadRequest("The appointment must start in the future.");
