@@ -19,5 +19,7 @@ namespace Eyadty_API.Models
         public int DepartmentId { get; set; }
 
         public Department Department { get; set; } = null!;
+
+        public bool IsBookingEnabled { get; set; } = false;
     }
 }

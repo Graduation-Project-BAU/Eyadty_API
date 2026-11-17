@@ -167,6 +167,9 @@ namespace Eyadty_API.Migrations
                     b.Property<int>("DepartmentId")
                         .HasColumnType("int");
 
+                    b.Property<bool>("IsBookingEnabled")
+                        .HasColumnType("bit");
+
                     b.Property<string>("Specialty")
                         .IsRequired()
                         .HasMaxLength(100)

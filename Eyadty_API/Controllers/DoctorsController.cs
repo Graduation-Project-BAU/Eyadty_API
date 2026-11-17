@@ -315,11 +315,12 @@ namespace Eyadty_API.Controllers
             var doctor = await _context.Doctors
                 .AsNoTracking()
                 .Where(d => d.Id == id)
-                .Select(d => new
-                {
-                    d.AppointmentDurationMinutes,
-                    d.Department.IsBookingEnabled
-                })
+               .Select(d => new
+               {
+                   d.AppointmentDurationMinutes,
+                   DoctorBookingEnabled = d.IsBookingEnabled,
+                   DepartmentBookingEnabled = d.Department.IsBookingEnabled
+               })
                 .FirstOrDefaultAsync();
 
             if (doctor is null)
@@ -329,7 +330,7 @@ namespace Eyadty_API.Controllers
 
             var slots = new List<DoctorAvailabilitySlotDto>();
 
-            if (!doctor.IsBookingEnabled)
+            if (!doctor.DoctorBookingEnabled || !doctor.DepartmentBookingEnabled)
             {
                 return Ok(slots);
             }
