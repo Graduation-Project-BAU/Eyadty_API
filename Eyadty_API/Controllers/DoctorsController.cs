@@ -445,5 +445,38 @@ namespace Eyadty_API.Controllers
                 .ToListAsync(cancellationToken);
             return Ok(appointments);
         }
+        [HttpGet("me/working-hours")]
+        [Authorize(Roles ="Doctor")]
+        public async Task<IActionResult> GetMyWorkingHours(CancellationToken cancellationToken) 
+        {
+            var userId = _userManager.GetUserId(User);
+            if (userId is null)
+            {
+                return Unauthorized();
+            }
+            var doctor = await _context.Doctors
+                .AsNoTracking()
+                .Where(d => d.UserId == userId)
+                .Select(d => new { d.Id })
+                .FirstOrDefaultAsync(cancellationToken);
+            if (doctor is null)
+            {
+                return Forbid("");
+            }
+            var workingHours = await _context.DoctorWorkingHours
+          .AsNoTracking()
+          .Where(h => h.DoctorId == doctor.Id)
+          .OrderBy(h => h.DayOfWeek)
+          .ThenBy(h => h.StartTime)
+           .Select(h => new
+            {
+              h.DayOfWeek,
+              h.StartTime,
+              h.EndTime
+              })
+                .ToListAsync(cancellationToken);
+
+                return Ok(workingHours);
+        }
     }
 }
