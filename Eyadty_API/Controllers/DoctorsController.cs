@@ -479,5 +479,18 @@ namespace Eyadty_API.Controllers
 
                 return Ok(workingHours);
         }
+        [HttpPatch("{id:int}/booking-status")]
+        [Authorize(Roles = "Admin")]
+        public async Task<IActionResult> UpdateBookingStatus(int id,[FromBody] UpdateDoctorBookingStatusDto request)
+        {
+            var doctor = await _context.Doctors.FindAsync(id);
+            if (doctor is null) 
+            {
+                return NotFound();
+            }
+            doctor.IsBookingEnabled = request.IsBookingEnabled.Value;
+            await _context.SaveChangesAsync();
+            return NoContent();
+        }
     }
 }
