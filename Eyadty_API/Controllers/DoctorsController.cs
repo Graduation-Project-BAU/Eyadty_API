@@ -374,10 +374,19 @@ namespace Eyadty_API.Controllers
                 {
                     var slotEnd = start + duration;
 
-                    slots.Add(new DoctorAvailabilitySlotDto(
-                        TimeOnly.FromTimeSpan(start),
-                        TimeOnly.FromTimeSpan(slotEnd)));
+                    var slotStartUtc = ToUtc(TimeOnly.FromTimeSpan(start));
+                    var slotEndUtc = ToUtc(TimeOnly.FromTimeSpan(slotEnd));
 
+                    var isBooked = appointments.Any(a =>
+                        a.StartsAt < slotEndUtc &&
+                        a.EndsAt > slotStartUtc);
+
+                    if (slotStartUtc > now && !isBooked)
+                    {
+                        slots.Add(new DoctorAvailabilitySlotDto(
+                            TimeOnly.FromTimeSpan(start),
+                            TimeOnly.FromTimeSpan(slotEnd)));
+                    }
                     start = slotEnd;
                 }
             }
