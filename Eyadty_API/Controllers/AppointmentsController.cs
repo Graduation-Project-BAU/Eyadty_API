@@ -59,19 +59,29 @@ public class AppointmentsController(ApplicationDbContext context) : ControllerBa
         }
 
         var doctor = await context.Doctors
-            .Where(d => d.Id == request.DoctorId)
-            .Select(d => new { d.AppointmentDurationMinutes, d.Department.IsBookingEnabled })
-            .SingleOrDefaultAsync(cancellationToken);
+     .Where(d => d.Id == request.DoctorId)
+     .Select(d => new
+     {
+         d.AppointmentDurationMinutes,
+         DoctorBookingEnabled = d.IsBookingEnabled,
+         DepartmentBookingEnabled = d.Department.IsBookingEnabled
+     })
+     .SingleOrDefaultAsync(cancellationToken);
+
         if (doctor is null)
         {
             return NotFound("Doctor not found.");
         }
 
-        if (!doctor.IsBookingEnabled)
+        if (!doctor.DepartmentBookingEnabled)
         {
             return Conflict("Booking is disabled for this department.");
         }
 
+        if (!doctor.DoctorBookingEnabled)
+        {
+            return Conflict("Booking is disabled for this doctor.");
+        }
         if (startsAt <= DateTimeOffset.UtcNow)
         {
             return BadRequest("The appointment must start in the future.");
@@ -122,5 +132,36 @@ public class AppointmentsController(ApplicationDbContext context) : ControllerBa
             appointment.StartsAt,
             appointment.EndsAt
         });
+    }
+
+    [HttpGet("me")]
+    public async Task<IActionResult> GetAppointments(CancellationToken cancellationToken)
+    {
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (userId is null)
+        {
+            return Unauthorized();
+        }
+        var patientId = await context.Patients
+            .Where(p => p.UserId == userId)
+            .Select(p => (int?)p.Id)
+            .SingleOrDefaultAsync(cancellationToken);
+        if (patientId is null)
+        {
+            return Forbid();
+        }
+        var appointments = await context.Appointments
+            .AsNoTracking()
+            .Where(a => a.PatientId == patientId.Value)
+            .Select(a => new
+            {
+                a.Id,
+                a.DoctorId,
+                Doctor = a.Doctor.User.FullName,
+                a.StartsAt,
+                a.EndsAt
+            })
+            .ToListAsync(cancellationToken);
+        return Ok(appointments);
     }
 }

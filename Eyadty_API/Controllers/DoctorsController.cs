@@ -1,4 +1,4 @@
-﻿using Eyadty_API.Data;
+using Eyadty_API.Data;
 using Eyadty_API.DTO.Doctors;
 using Eyadty_API.DTOs.Doctors;
 using Eyadty_API.Models;
@@ -249,7 +249,7 @@ namespace Eyadty_API.Controllers
             return NoContent();
         }
 
-    
+
    [HttpPut("{id:int}/working-hours")]
         [Authorize(Roles = "Admin")]
         public async Task<IActionResult> SetWorkingHours(
@@ -315,11 +315,12 @@ namespace Eyadty_API.Controllers
             var doctor = await _context.Doctors
                 .AsNoTracking()
                 .Where(d => d.Id == id)
-                .Select(d => new
-                {
-                    d.AppointmentDurationMinutes,
-                    d.Department.IsBookingEnabled
-                })
+               .Select(d => new
+               {
+                   d.AppointmentDurationMinutes,
+                   DoctorBookingEnabled = d.IsBookingEnabled,
+                   DepartmentBookingEnabled = d.Department.IsBookingEnabled
+               })
                 .FirstOrDefaultAsync();
 
             if (doctor is null)
@@ -329,23 +330,44 @@ namespace Eyadty_API.Controllers
 
             var slots = new List<DoctorAvailabilitySlotDto>();
 
-            if (!doctor.IsBookingEnabled)
+            if (!doctor.DoctorBookingEnabled || !doctor.DepartmentBookingEnabled)
             {
                 return Ok(slots);
             }
-            var clinicTimeZone = TimeZoneInfo.FindSystemTimeZoneById("Asia/Amman");
-            var requestedDate = date!.Value;
-            var now = DateTimeOffset.UtcNow;
-
-            DateTimeOffset ToUtc(TimeOnly time)
+            if(date is null)
             {
-                var localTime = requestedDate.ToDateTime(time);
-
-                return new DateTimeOffset(
-                    TimeZoneInfo.ConvertTimeToUtc(localTime, clinicTimeZone));
+                return BadRequest("Date query parameter is required.");
             }
+            var clinicTimeZone = TimeZoneInfo.FindSystemTimeZoneById("Asia/Amman");
+            var now = DateTimeOffset.UtcNow;
+            var clinicNow = TimeZoneInfo.ConvertTime(now, clinicTimeZone);
+            var requestedDate = date.Value;
+            var clinicToday = DateOnly.FromDateTime(clinicNow.DateTime);
 
-            var day = date!.Value.DayOfWeek;
+            if (requestedDate < clinicToday)
+            {
+                return BadRequest("Date cannot be in the past.");
+            }
+            if (requestedDate == DateOnly.MaxValue)
+            {
+                return BadRequest("Date is out of range.");
+            }
+            var dayStartLocal = requestedDate.ToDateTime(TimeOnly.MinValue);
+            var dayEndLocal = requestedDate.AddDays(1).ToDateTime(TimeOnly.MinValue);
+
+            var dayStartUtc = new DateTimeOffset(
+                TimeZoneInfo.ConvertTimeToUtc(dayStartLocal, clinicTimeZone));
+            var dayEndUtc = new DateTimeOffset(
+                TimeZoneInfo.ConvertTimeToUtc(dayEndLocal, clinicTimeZone));
+            var bookings = await _context.Appointments
+            .AsNoTracking()
+            .Where(a => a.DoctorId == id
+             && a.StartsAt < dayEndUtc
+             && a.EndsAt > dayStartUtc)
+            .Select(a => new { a.StartsAt, a.EndsAt })
+            .ToListAsync();
+
+            var day = requestedDate.DayOfWeek;
             var hours = await _context.DoctorWorkingHours
                 .AsNoTracking()
                 .Where(h => h.DoctorId == id && h.DayOfWeek == day)
@@ -353,17 +375,6 @@ namespace Eyadty_API.Controllers
                 .ToListAsync();
 
             var duration = TimeSpan.FromMinutes(doctor.AppointmentDurationMinutes);
-            var dayStart = ToUtc(TimeOnly.MinValue);
-            var dayEnd = ToUtc(TimeOnly.MaxValue);
-
-            var appointments = await _context.Appointments
-                .AsNoTracking()
-                .Where(a =>
-                    a.DoctorId == id &&
-                    a.StartsAt <= dayEnd &&
-                    a.EndsAt > dayStart)
-                .Select(a => new { a.StartsAt, a.EndsAt })
-                .ToListAsync();
 
             foreach (var period in hours)
             {
@@ -374,24 +385,112 @@ namespace Eyadty_API.Controllers
                 {
                     var slotEnd = start + duration;
 
-                    var slotStartUtc = ToUtc(TimeOnly.FromTimeSpan(start));
-                    var slotEndUtc = ToUtc(TimeOnly.FromTimeSpan(slotEnd));
+                    var slotStartTime = TimeOnly.FromTimeSpan(start);
+                    var slotEndTime = TimeOnly.FromTimeSpan(slotEnd);
 
-                    var isBooked = appointments.Any(a =>
-                        a.StartsAt < slotEndUtc &&
-                        a.EndsAt > slotStartUtc);
+                    var slotStartLocal = requestedDate.ToDateTime(slotStartTime);
+                    var slotEndLocal = requestedDate.ToDateTime(slotEndTime);
 
-                    if (slotStartUtc > now && !isBooked)
+                    var slotStartUtc = new DateTimeOffset(
+                        TimeZoneInfo.ConvertTimeToUtc(slotStartLocal, clinicTimeZone));
+                    var slotEndUtc = new DateTimeOffset(
+                        TimeZoneInfo.ConvertTimeToUtc(slotEndLocal, clinicTimeZone));
+
+                    var overlaps = bookings.Any(b =>
+                        b.StartsAt < slotEndUtc && b.EndsAt > slotStartUtc);
+
+                    if (slotStartUtc > now && !overlaps)
                     {
-                        slots.Add(new DoctorAvailabilitySlotDto(
-                            TimeOnly.FromTimeSpan(start),
-                            TimeOnly.FromTimeSpan(slotEnd)));
+                        slots.Add(new DoctorAvailabilitySlotDto(slotStartTime, slotEndTime));
                     }
+
                     start = slotEnd;
                 }
             }
 
             return Ok(slots);
+        }
+
+        [HttpGet("me/appointments")]
+        [Authorize(Roles = "Doctor")]
+        public async Task<IActionResult> GetMyAppointments(CancellationToken cancellationToken)
+        {
+            var userId = _userManager.GetUserId(User);
+            if (userId is null)
+            {
+                return Unauthorized();
+            }
+            var doctor = await _context.Doctors
+                .AsNoTracking()
+                .Where(d => d.UserId == userId)
+                .Select(d => new { d.Id })
+                .FirstOrDefaultAsync(cancellationToken);
+            if (doctor is null)
+            {
+                return NotFound("Doctor not found.");
+            }
+
+
+            var appointments = await _context.Appointments
+                .AsNoTracking()
+                .Where(a => a.DoctorId == doctor.Id)
+                .OrderBy(a => a.StartsAt)
+                .Select(a => new
+                {
+                    a.Id,
+                    a.PatientId,
+                    PatientName = a.Patient.User.FullName,
+                    a.StartsAt,
+                    a.EndsAt
+                })
+                .ToListAsync(cancellationToken);
+            return Ok(appointments);
+        }
+        [HttpGet("me/working-hours")]
+        [Authorize(Roles ="Doctor")]
+        public async Task<IActionResult> GetMyWorkingHours(CancellationToken cancellationToken)
+        {
+            var userId = _userManager.GetUserId(User);
+            if (userId is null)
+            {
+                return Unauthorized();
+            }
+            var doctor = await _context.Doctors
+                .AsNoTracking()
+                .Where(d => d.UserId == userId)
+                .Select(d => new { d.Id })
+                .FirstOrDefaultAsync(cancellationToken);
+            if (doctor is null)
+            {
+                return Forbid("");
+            }
+            var workingHours = await _context.DoctorWorkingHours
+          .AsNoTracking()
+          .Where(h => h.DoctorId == doctor.Id)
+          .OrderBy(h => h.DayOfWeek)
+          .ThenBy(h => h.StartTime)
+           .Select(h => new
+            {
+              h.DayOfWeek,
+              h.StartTime,
+              h.EndTime
+              })
+                .ToListAsync(cancellationToken);
+
+                return Ok(workingHours);
+        }
+        [HttpPatch("{id:int}/booking-status")]
+        [Authorize(Roles = "Admin")]
+        public async Task<IActionResult> UpdateBookingStatus(int id,[FromBody] UpdateDoctorBookingStatusDto request)
+        {
+            var doctor = await _context.Doctors.FindAsync(id);
+            if (doctor is null)
+            {
+                return NotFound();
+            }
+            doctor.IsBookingEnabled = request.IsBookingEnabled.Value;
+            await _context.SaveChangesAsync();
+            return NoContent();
         }
     }
 }
