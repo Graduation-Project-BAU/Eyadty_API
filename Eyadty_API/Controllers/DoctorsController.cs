@@ -360,12 +360,18 @@ namespace Eyadty_API.Controllers
             var dayEndUtc = new DateTimeOffset(
                 TimeZoneInfo.ConvertTimeToUtc(dayEndLocal, clinicTimeZone));
             var bookings = await _context.Appointments
-            .AsNoTracking()
-            .Where(a => a.DoctorId == id
-             && a.StartsAt < dayEndUtc
-             && a.EndsAt > dayStartUtc)
-            .Select(a => new { a.StartsAt, a.EndsAt })
-            .ToListAsync();
+    .AsNoTracking()
+    .Where(a =>
+        a.DoctorId == id &&
+        a.CancelledAt == null &&
+        a.StartsAt < dayEndUtc &&
+        a.EndsAt > dayStartUtc)
+    .Select(a => new
+    {
+        a.StartsAt,
+        a.EndsAt
+    })
+    .ToListAsync();
 
             var day = requestedDate.DayOfWeek;
             var hours = await _context.DoctorWorkingHours
