@@ -162,7 +162,8 @@ public class AppointmentsController(ApplicationDbContext context) : ControllerBa
                 a.DoctorId,
                 Doctor = a.Doctor.User.FullName,
                 a.StartsAt,
-                a.EndsAt
+                a.EndsAt,
+                a.CancelledAt
             })
             .ToListAsync(cancellationToken);
         return Ok(appointments);
