@@ -12,4 +12,5 @@ public class Appointment
 
     public DateTimeOffset StartsAt { get; set; }
     public DateTimeOffset EndsAt { get; set; }
+    public DateTimeOffset? CancelledAt { get; set; }
 }
