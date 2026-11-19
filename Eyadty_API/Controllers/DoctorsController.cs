@@ -333,6 +333,17 @@ namespace Eyadty_API.Controllers
             {
                 return Ok(slots);
             }
+            var clinicTimeZone = TimeZoneInfo.FindSystemTimeZoneById("Asia/Amman");
+            var requestedDate = date!.Value;
+            var now = DateTimeOffset.UtcNow;
+
+            DateTimeOffset ToUtc(TimeOnly time)
+            {
+                var localTime = requestedDate.ToDateTime(time);
+
+                return new DateTimeOffset(
+                    TimeZoneInfo.ConvertTimeToUtc(localTime, clinicTimeZone));
+            }
 
             var day = date!.Value.DayOfWeek;
             var hours = await _context.DoctorWorkingHours
@@ -342,6 +353,17 @@ namespace Eyadty_API.Controllers
                 .ToListAsync();
 
             var duration = TimeSpan.FromMinutes(doctor.AppointmentDurationMinutes);
+            var dayStart = ToUtc(TimeOnly.MinValue);
+            var dayEnd = ToUtc(TimeOnly.MaxValue);
+
+            var appointments = await _context.Appointments
+                .AsNoTracking()
+                .Where(a =>
+                    a.DoctorId == id &&
+                    a.StartsAt <= dayEnd &&
+                    a.EndsAt > dayStart)
+                .Select(a => new { a.StartsAt, a.EndsAt })
+                .ToListAsync();
 
             foreach (var period in hours)
             {
