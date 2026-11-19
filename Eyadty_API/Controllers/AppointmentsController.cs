@@ -106,8 +106,11 @@ public class AppointmentsController(ApplicationDbContext context) : ControllerBa
 
         var endsAt = startsAt + duration;
         var overlaps = await context.Appointments.AnyAsync(a =>
-            a.DoctorId == request.DoctorId && a.StartsAt < endsAt && a.EndsAt > startsAt,
-            cancellationToken);
+    a.DoctorId == request.DoctorId &&
+    a.CancelledAt == null &&
+    a.StartsAt < endsAt &&
+    a.EndsAt > startsAt,
+    cancellationToken);
         if (overlaps)
         {
             return Conflict("The requested slot is already booked.");
@@ -163,5 +166,57 @@ public class AppointmentsController(ApplicationDbContext context) : ControllerBa
             })
             .ToListAsync(cancellationToken);
         return Ok(appointments);
+    }
+    [HttpDelete("{id:int}")]
+    public async Task<IActionResult> CancelAppointment(
+    int id,
+    CancellationToken cancellationToken)
+    {
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+
+        if (userId is null)
+        {
+            return Unauthorized();
+        }
+
+        var now = DateTimeOffset.UtcNow;
+
+        var cancelledCount = await context.Appointments
+            .Where(a =>
+                a.Id == id &&
+                a.Patient.UserId == userId &&
+                a.CancelledAt == null &&
+                a.StartsAt > now)
+            .ExecuteUpdateAsync(
+                setters => setters.SetProperty(
+                    a => a.CancelledAt,
+                    (DateTimeOffset?)now),
+                cancellationToken);
+
+        if (cancelledCount > 0)
+        {
+            return NoContent();
+        }
+
+        var appointment = await context.Appointments
+            .AsNoTracking()
+            .Where(a => a.Id == id && a.Patient.UserId == userId)
+            .Select(a => new
+            {
+                a.CancelledAt
+            })
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (appointment is null)
+        {
+            return NotFound();
+        }
+
+        if (appointment.CancelledAt.HasValue)
+        {
+            return NoContent();
+        }
+
+        return Conflict("An appointment that has started cannot be cancelled.");
     }
 }
