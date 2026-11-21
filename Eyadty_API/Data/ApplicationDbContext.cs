@@ -16,6 +16,8 @@ namespace Eyadty_API.Data
         public DbSet<DoctorWorkingHours> DoctorWorkingHours { get; set; }
         public DbSet<Appointment> Appointments { get; set; }
         public DbSet<Visit> Visits { get; set; }
+        public DbSet<Prescription> Prescriptions { get; set; }
+        public DbSet<PrescriptionItem> PrescriptionItems { get; set; }
 
 
         protected override void OnModelCreating(ModelBuilder builder)
@@ -95,6 +97,33 @@ namespace Eyadty_API.Data
                     table.HasCheckConstraint(
                         "CK_Visits_CompletionTime",
                         "[CompletedAt] IS NULL OR [CompletedAt] >= [StartedAt]");
+                });
+            });
+            builder.Entity<Prescription>(prescription =>
+            {
+                prescription.HasOne(p => p.Visit)
+                    .WithOne()
+                    .HasForeignKey<Prescription>(p => p.VisitId)
+                    .IsRequired()
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+
+            builder.Entity<PrescriptionItem>(item =>
+            {
+                item.HasOne(i => i.Prescription)
+                    .WithMany(p => p.Items)
+                    .HasForeignKey(i => i.PrescriptionId)
+                    .IsRequired()
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                item.Property(i => i.Quantity)
+                    .HasPrecision(18, 2);
+
+                item.ToTable("PrescriptionItems", table =>
+                {
+                    table.HasCheckConstraint(
+                        "CK_PrescriptionItems_Quantity",
+                        "[Quantity] IS NULL OR [Quantity] > 0");
                 });
             });
         }

@@ -2,6 +2,8 @@
 
 public class Prescription
 {
+    public ICollection<PrescriptionItem> Items { get; set; }
+    = new List<PrescriptionItem>();
     public int Id { get; set; }
 
     public int VisitId { get; set; }
