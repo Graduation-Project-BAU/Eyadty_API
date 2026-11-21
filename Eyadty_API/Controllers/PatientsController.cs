@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Eyadty_API.Models;
 using Microsoft.AspNetCore.Identity;
-
+using Eyadty_API.DTOs.Visits;
 namespace Eyadty_API.Controllers;
 
 [ApiController]
@@ -109,5 +109,51 @@ public class PatientsController(
         await transaction.CommitAsync(cancellationToken);
 
         return NoContent();
+    }
+    [HttpGet("me/visits")]
+    public async Task<ActionResult<List<PatientVisitResponseDto>>> GetMyVisits(
+    CancellationToken cancellationToken)
+    {
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+
+        if (userId is null)
+        {
+            return Unauthorized();
+        }
+
+        var patientId = await context.Patients
+            .Where(p => p.UserId == userId)
+            .Select(p => (int?)p.Id)
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (patientId is null)
+        {
+            return NotFound("Patient profile not found.");
+        }
+
+        var visits = await context.Visits
+            .AsNoTracking()
+            .Where(v =>
+                v.Appointment.PatientId == patientId.Value &&
+                v.CompletedAt != null)
+            .OrderByDescending(v => v.StartedAt)
+            .ThenByDescending(v => v.Id)
+            .Select(v => new PatientVisitResponseDto
+            {
+                Id = v.Id,
+                AppointmentId = v.AppointmentId,
+                DoctorId = v.Appointment.DoctorId,
+                DoctorName = v.Appointment.Doctor.User.FullName,
+                Specialty = v.Appointment.Doctor.Specialty,
+                DepartmentName = v.Appointment.Doctor.Department.Name,
+                StartedAt = v.StartedAt,
+                CompletedAt = v.CompletedAt,
+                Complaint = v.Complaint,
+                Diagnosis = v.Diagnosis,
+                PatientInstructions = v.PatientInstructions
+            })
+            .ToListAsync(cancellationToken);
+
+        return Ok(visits);
     }
 }
