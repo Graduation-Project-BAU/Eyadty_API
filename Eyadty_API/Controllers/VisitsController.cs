@@ -90,4 +90,71 @@ public class VisitsController : ControllerBase
             visit.CompletedAt
         });
     }
+    [HttpPut("{id:int}/complete")]
+    public async Task<IActionResult> CompleteVisit(
+    int id,
+    [FromBody] CompleteVisitDto request,
+    CancellationToken cancellationToken)
+    {
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+
+        if (userId is null)
+        {
+            return Unauthorized();
+        }
+
+        var visit = await _context.Visits
+            .AsNoTracking()
+            .Where(v =>
+                v.Id == id &&
+                v.Appointment.Doctor.UserId == userId)
+            .Select(v => new
+            {
+                v.CompletedAt,
+                v.Appointment.CancelledAt
+            })
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (visit is null)
+        {
+            return NotFound("Visit not found.");
+        }
+
+        if (visit.CompletedAt.HasValue)
+        {
+            return Conflict("Visit is already completed.");
+        }
+
+        if (visit.CancelledAt.HasValue)
+        {
+            return Conflict("Cannot complete a cancelled appointment's visit.");
+        }
+
+        var complaint = request.Complaint.Trim();
+        var diagnosis = request.Diagnosis.Trim();
+        var instructions = request.PatientInstructions?.Trim() ?? string.Empty;
+        var privateNotes = request.PrivateNotes?.Trim() ?? string.Empty;
+        var completedAt = DateTimeOffset.UtcNow;
+
+        var updatedCount = await _context.Visits
+            .Where(v =>
+                v.Id == id &&
+                v.Appointment.Doctor.UserId == userId &&
+                v.CompletedAt == null &&
+                v.Appointment.CancelledAt == null)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(v => v.Complaint, complaint)
+                .SetProperty(v => v.Diagnosis, diagnosis)
+                .SetProperty(v => v.PatientInstructions, instructions)
+                .SetProperty(v => v.PrivateNotes, privateNotes)
+                .SetProperty(v => v.CompletedAt, (DateTimeOffset?)completedAt),
+                cancellationToken);
+
+        if (updatedCount == 0)
+        {
+            return Conflict("Visit or appointment status changed. Reload and try again.");
+        }
+
+        return NoContent();
+    }
 }
