@@ -245,6 +245,81 @@ namespace Eyadty_API.Migrations
                     b.ToTable("Patients");
                 });
 
+            modelBuilder.Entity("Eyadty_API.Models.Prescription", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTimeOffset>("IssuedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("VisitId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("VisitId")
+                        .IsUnique();
+
+                    b.ToTable("Prescriptions");
+                });
+
+            modelBuilder.Entity("Eyadty_API.Models.PrescriptionItem", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Dose")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("Duration")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("Frequency")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("Instructions")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("MedicationName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<int>("PrescriptionId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal?>("Quantity")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("Unit")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PrescriptionId");
+
+                    b.ToTable("PrescriptionItems", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PrescriptionItems_Quantity", "[Quantity] IS NULL OR [Quantity] > 0");
+                        });
+                });
+
             modelBuilder.Entity("Eyadty_API.Models.Visit", b =>
                 {
                     b.Property<int>("Id")
@@ -482,6 +557,28 @@ namespace Eyadty_API.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("Eyadty_API.Models.Prescription", b =>
+                {
+                    b.HasOne("Eyadty_API.Models.Visit", "Visit")
+                        .WithOne()
+                        .HasForeignKey("Eyadty_API.Models.Prescription", "VisitId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Visit");
+                });
+
+            modelBuilder.Entity("Eyadty_API.Models.PrescriptionItem", b =>
+                {
+                    b.HasOne("Eyadty_API.Models.Prescription", "Prescription")
+                        .WithMany("Items")
+                        .HasForeignKey("PrescriptionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Prescription");
+                });
+
             modelBuilder.Entity("Eyadty_API.Models.Visit", b =>
                 {
                     b.HasOne("Eyadty_API.Models.Appointment", "Appointment")
@@ -547,6 +644,11 @@ namespace Eyadty_API.Migrations
             modelBuilder.Entity("Eyadty_API.Models.Department", b =>
                 {
                     b.Navigation("Doctors");
+                });
+
+            modelBuilder.Entity("Eyadty_API.Models.Prescription", b =>
+                {
+                    b.Navigation("Items");
                 });
 #pragma warning restore 612, 618
         }
