@@ -15,6 +15,9 @@ namespace Eyadty_API.Data
         public DbSet<Patient> Patients { get; set; }
         public DbSet<DoctorWorkingHours> DoctorWorkingHours { get; set; }
         public DbSet<Appointment> Appointments { get; set; }
+        public DbSet<Visit> Visits { get; set; }
+
+
         protected override void OnModelCreating(ModelBuilder builder)
         {
             base.OnModelCreating(builder);
@@ -78,6 +81,21 @@ namespace Eyadty_API.Data
                     table.HasCheckConstraint(
                         "CK_Appointments_TimeRange",
                         "[EndsAt] > [StartsAt]"));
+            });
+            builder.Entity<Visit>(visit =>
+            {
+                visit.HasOne(v => v.Appointment)
+                    .WithOne()
+                    .HasForeignKey<Visit>(v => v.AppointmentId)
+                    .IsRequired()
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                visit.ToTable("Visits", table =>
+                {
+                    table.HasCheckConstraint(
+                        "CK_Visits_CompletionTime",
+                        "[CompletedAt] IS NULL OR [CompletedAt] >= [StartedAt]");
+                });
             });
         }
     }
