@@ -118,7 +118,7 @@ namespace Eyadty_API.Controllers
             return CreatedAtAction(nameof(GetDepartmentById), new { id = department.Id }, departmentResponseDto);
         }
         [HttpPut("{id:int}")]
-        [Authorize(Roles = "Admin")]
+        [Authorize(AuthenticationSchemes = "Bearer", Roles = "Admin")]
         public async Task<ActionResult<DepartmentResponseDto>> UpdateDepartment(int id, [FromBody] UpdateDepartmentDto updateDepartmentDto)
         {
             var department = await _context.Departments.FindAsync(id);
