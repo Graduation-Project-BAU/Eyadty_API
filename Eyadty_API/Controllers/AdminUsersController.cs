@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Security.Claims;
 using Eyadty_API.Data;
 using Eyadty_API.DTOs.Admin;
 using Microsoft.AspNetCore.Authorization;
@@ -38,6 +39,40 @@ public class AdminUsersController(ApplicationDbContext context) : ControllerBase
         }
 
         return Ok(user);
+    }
+
+    [HttpPatch("{id}/status")]
+    public async Task<IActionResult> UpdateStatus(
+        string id, UpdateAccountStatusDto request, CancellationToken cancellationToken)
+    {
+        var isActive = request.IsActive!.Value;
+        var actorId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (actorId == id && !isActive)
+        {
+            return Conflict("You cannot deactivate your own administrator account.");
+        }
+
+        var user = await context.Users.AsNoTracking()
+            .SingleOrDefaultAsync(u => u.Id == id, cancellationToken);
+        if (user is null)
+        {
+            return NotFound("Account not found.");
+        }
+
+        if (user.IsActive == isActive)
+        {
+            return NoContent();
+        }
+
+        var concurrencyStamp = Guid.NewGuid().ToString();
+        await context.Users.Where(u => u.Id == id && u.IsActive != isActive)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(u => u.IsActive, isActive)
+                .SetProperty(u => u.TokenVersion, u => u.TokenVersion + 1)
+                .SetProperty(u => u.ConcurrencyStamp, concurrencyStamp),
+                cancellationToken);
+
+        return NoContent();
     }
 
     private IQueryable<AdminUserResponseDto> AccountResponses() =>
