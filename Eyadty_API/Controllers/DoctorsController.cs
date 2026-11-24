@@ -27,6 +27,48 @@ namespace Eyadty_API.Controllers
             _roleManager = roleManager;
         }
 
+
+        [HttpGet("me/patients/{patientId:int}")]
+        [Authorize(Roles = "Doctor")]
+        public async Task<ActionResult<Eyadty_API.DTOs.Patients.PatientProfileResponseDto>> GetMyPatient(
+            int patientId, CancellationToken cancellationToken)
+        {
+            var userId = _userManager.GetUserId(User);
+            if (userId is null)
+            {
+                return Unauthorized();
+            }
+
+            var doctorId = await _context.Doctors
+                .Where(d => d.UserId == userId)
+                .Select(d => (int?)d.Id)
+                .SingleOrDefaultAsync(cancellationToken);
+            if (doctorId is null)
+            {
+                return NotFound("Doctor profile not found.");
+            }
+
+            var patient = await _context.Patients
+                .AsNoTracking()
+                .Where(p => p.Id == patientId && _context.Appointments.Any(a =>
+                    a.PatientId == p.Id && a.DoctorId == doctorId.Value))
+                .Select(p => new Eyadty_API.DTOs.Patients.PatientProfileResponseDto
+                {
+                    Id = p.Id,
+                    FullName = p.User.FullName,
+                    Email = p.User.Email,
+                    PhoneNumber = p.User.PhoneNumber,
+                    DateOfBirth = p.DateOfBirth
+                })
+                .SingleOrDefaultAsync(cancellationToken);
+            if (patient is null)
+            {
+                return NotFound("Patient not found.");
+            }
+
+            return Ok(patient);
+        }
+
         [HttpGet("me/patients")]
         [Authorize(Roles = "Doctor")]
         public async Task<ActionResult<List<DoctorPatientResponseDto>>> GetMyPatients(
