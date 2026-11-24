@@ -206,7 +206,14 @@ public class AppointmentsController(ApplicationDbContext context) : ControllerBa
                 StartsAt = a.StartsAt,
                 EndsAt = a.EndsAt,
                 CancelledAt = a.CancelledAt,
-                Status = a.CancelledAt.HasValue ? "Cancelled" : "Booked"
+                Status = a.CancelledAt.HasValue
+    ? "Cancelled"
+    : context.Visits.Any(v =>
+        v.AppointmentId == a.Id && v.CompletedAt != null)
+        ? "Completed"
+        : context.Visits.Any(v => v.AppointmentId == a.Id)
+            ? "InProgress"
+            : "Booked"
             })
             .ToListAsync(cancellationToken);
 

@@ -701,7 +701,15 @@ namespace Eyadty_API.Controllers
                     PatientName = a.Patient.User.FullName,
                     a.StartsAt,
                     a.EndsAt,
-                    a.CancelledAt
+                    a.CancelledAt,
+                    Status = a.CancelledAt.HasValue
+    ? "Cancelled"
+    : _context.Visits.Any(v =>
+        v.AppointmentId == a.Id && v.CompletedAt != null)
+        ? "Completed"
+        : _context.Visits.Any(v => v.AppointmentId == a.Id)
+            ? "InProgress"
+            : "Booked"
                 })
                 .ToListAsync(cancellationToken);
             return Ok(appointments);

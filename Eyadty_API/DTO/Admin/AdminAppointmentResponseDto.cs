@@ -11,4 +11,5 @@ public class AdminAppointmentResponseDto
     public DateTimeOffset StartsAt { get; set; }
     public DateTimeOffset EndsAt { get; set; }
     public DateTimeOffset? CancelledAt { get; set; }
+    public string Status { get; set; } = string.Empty;
 }
