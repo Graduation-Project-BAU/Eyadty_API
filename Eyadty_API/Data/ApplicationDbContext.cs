@@ -23,6 +23,9 @@ namespace Eyadty_API.Data
         protected override void OnModelCreating(ModelBuilder builder)
         {
             base.OnModelCreating(builder);
+            builder.Entity<ApplicationUser>()
+                .Property(u => u.IsActive)
+                .HasDefaultValue(true);
             builder.Entity<Patient>(patient =>
             {
                 patient.HasOne(p => p.User)
