@@ -418,7 +418,12 @@ namespace Eyadty_API.Controllers
                 FullName = user.FullName,
                 Specialty = doctor.Specialty,
                 AppointmentDurationMinutes =
-                    doctor.AppointmentDurationMinutes
+                    doctor.AppointmentDurationMinutes,
+                DepartmentId = doctor.DepartmentId,
+                DepartmentName = department.Name,
+                IsBookingEnabled = doctor.IsBookingEnabled,
+                DepartmentBookingEnabled = department.IsBookingEnabled,
+                IsActive = user.IsActive
             };
 
             return CreatedAtAction(
