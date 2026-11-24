@@ -111,6 +111,7 @@ Assert-True ((Invoke-Api Get "$patientPath/visits" 200 $null $otherToken).Count 
 
 $visit = Invoke-Api Post '/api/visits/start' 201 @{ appointmentId = $appointment.id } $doctorToken
 Invoke-Api Delete "/api/admin/appointments/$($appointment.id)" 409 $null $admin
+Invoke-Api Delete "/api/appointments/$($appointment.id)" 409 $null $patient
 Invoke-Api Put "/api/visits/$($visit.id)/complete" 204 @{
     complaint = 'Test complaint'; diagnosis = 'Test diagnosis'
     patientInstructions = 'Test instructions'; privateNotes = 'Private workflow note'
@@ -131,6 +132,31 @@ Assert-True ((Invoke-Api Get "$patientPath/prescriptions" 200 $null $otherToken)
 Invoke-Api Get "/api/prescriptions/$($prescription.id)" 403 $null $admin
 Invoke-Api Get "/api/prescriptions/$($prescription.id)" 404 $null $otherToken
 Invoke-Api Get "/api/prescriptions/$($prescription.id)" 200 $null $patient | Out-Null
+
+$raceAppointment = Invoke-Api Post '/api/appointments' 201 @{
+    doctorId = $doctor.id; startsAt = $date.ToString('yyyy-MM-dd') + 'T09:30:00+03:00'
+} $patient
+$client = [Net.Http.HttpClient]::new()
+$startRequest = [Net.Http.HttpRequestMessage]::new([Net.Http.HttpMethod]::Post, "$BaseUrl/api/visits/start")
+$cancelRequest = [Net.Http.HttpRequestMessage]::new(
+    [Net.Http.HttpMethod]::Delete, "$BaseUrl/api/admin/appointments/$($raceAppointment.id)")
+try {
+    $startRequest.Headers.Authorization = [Net.Http.Headers.AuthenticationHeaderValue]::new('Bearer', $doctorToken)
+    $cancelRequest.Headers.Authorization = [Net.Http.Headers.AuthenticationHeaderValue]::new('Bearer', $admin)
+    $startRequest.Content = [Net.Http.StringContent]::new(
+        (ConvertTo-Json -Compress @{ appointmentId = $raceAppointment.id }), [Text.Encoding]::UTF8, 'application/json')
+    $starting = $client.SendAsync($startRequest)
+    $cancelling = $client.SendAsync($cancelRequest)
+    $started = $starting.GetAwaiter().GetResult()
+    $cancelled = $cancelling.GetAwaiter().GetResult()
+    $codes = "$([int]$started.StatusCode),$([int]$cancelled.StatusCode)"
+    Assert-True ($codes -in @('201,409', '409,204')) "Concurrent visit and cancellation returned $codes."
+}
+finally {
+    $startRequest.Dispose()
+    $cancelRequest.Dispose()
+    $client.Dispose()
+}
 
 $accounts = Invoke-Api Get '/api/admin/users?pageSize=100' 200 $null $admin
 $doctorAccount = $accounts.items | Where-Object email -eq $doctorEmail
