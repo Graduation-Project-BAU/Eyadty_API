@@ -26,6 +26,20 @@ public class AdminUsersController(ApplicationDbContext context) : ControllerBase
         return Ok(new { page, pageSize, totalCount, items = users });
     }
 
+    [HttpGet("{id}")]
+    public async Task<ActionResult<AdminUserResponseDto>> GetUser(
+        string id, CancellationToken cancellationToken)
+    {
+        var user = await AccountResponses()
+            .SingleOrDefaultAsync(u => u.Id == id, cancellationToken);
+        if (user is null)
+        {
+            return NotFound("Account not found.");
+        }
+
+        return Ok(user);
+    }
+
     private IQueryable<AdminUserResponseDto> AccountResponses() =>
         context.Users.AsNoTracking().Select(u => new AdminUserResponseDto
         {
