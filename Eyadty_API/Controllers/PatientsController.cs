@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using Eyadty_API.Models;
 using Microsoft.AspNetCore.Identity;
 using Eyadty_API.DTOs.Visits;
+using Eyadty_API.DTOs.Prescriptions;
 namespace Eyadty_API.Controllers;
 
 [ApiController]
@@ -16,6 +17,57 @@ public class PatientsController(
     ApplicationDbContext context,
     UserManager<ApplicationUser> userManager) : ControllerBase
 {
+
+    [HttpGet("me/prescriptions")]
+    public async Task<ActionResult<List<PrescriptionResponseDto>>> GetMyPrescriptions(
+        CancellationToken cancellationToken)
+    {
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (userId is null)
+        {
+            return Unauthorized();
+        }
+
+        var patientId = await context.Patients
+            .Where(p => p.UserId == userId)
+            .Select(p => (int?)p.Id)
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (patientId is null)
+        {
+            return NotFound("Patient profile not found.");
+        }
+
+        var prescriptions = await context.Prescriptions
+            .AsNoTracking()
+            .Where(p => p.Visit.Appointment.PatientId == patientId.Value)
+            .OrderByDescending(p => p.IssuedAt)
+            .ThenByDescending(p => p.Id)
+            .Select(p => new PrescriptionResponseDto
+            {
+                Id = p.Id,
+                VisitId = p.VisitId,
+                DoctorId = p.Visit.Appointment.DoctorId,
+                DoctorName = p.Visit.Appointment.Doctor.User.FullName,
+                IssuedAt = p.IssuedAt,
+                Items = p.Items.OrderBy(item => item.Id)
+                    .Select(item => new PrescriptionItemResponseDto
+                    {
+                        Id = item.Id,
+                        MedicationName = item.MedicationName,
+                        Dose = item.Dose,
+                        Frequency = item.Frequency,
+                        Duration = item.Duration,
+                        Quantity = item.Quantity,
+                        Unit = item.Unit,
+                        Instructions = item.Instructions
+                    }).ToList()
+            })
+            .ToListAsync(cancellationToken);
+
+        return Ok(prescriptions);
+    }
+
     [HttpGet("me")]
     public async Task<ActionResult<PatientProfileResponseDto>> GetMyProfile(
         CancellationToken cancellationToken)
