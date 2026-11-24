@@ -1,5 +1,3 @@
-using System.Data;
-using System.Security.Claims;
 using Eyadty_API.Data;
 using Eyadty_API.DTOs.Appointments;
 using Eyadty_API.Models;
@@ -7,6 +5,9 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using System.Data;
+using System.Security.Claims;
+using static System.Net.WebRequestMethods;
 
 namespace Eyadty_API.Controllers;
 
@@ -172,8 +173,20 @@ public class AppointmentsController(ApplicationDbContext context) : ControllerBa
 
     [HttpGet("me")]
     public async Task<ActionResult<List<AppointmentResponseDto>>> GetAppointments(
-    CancellationToken cancellationToken)
+     [FromQuery] string? filter,
+     CancellationToken cancellationToken)
     {
+        filter = filter?.Trim().ToLowerInvariant();
+
+        if (!string.IsNullOrEmpty(filter) &&
+            filter != "upcoming" &&
+            filter != "past" &&
+            filter != "cancelled")
+        {
+            return BadRequest(
+                "Filter must be upcoming, past, or cancelled.");
+        }
+
         var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
 
         if (userId is null)
@@ -191,9 +204,30 @@ public class AppointmentsController(ApplicationDbContext context) : ControllerBa
             return Forbid();
         }
 
-        var appointments = await context.Appointments
+        var now = DateTimeOffset.UtcNow;
+
+        var query = context.Appointments
             .AsNoTracking()
-            .Where(a => a.PatientId == patientId.Value)
+            .Where(a => a.PatientId == patientId.Value);
+
+        if (filter == "upcoming")
+        {
+            query = query.Where(a =>
+                a.CancelledAt == null &&
+                a.StartsAt > now);
+        }
+        else if (filter == "past")
+        {
+            query = query.Where(a =>
+                a.CancelledAt == null &&
+                a.EndsAt <= now);
+        }
+        else if (filter == "cancelled")
+        {
+            query = query.Where(a => a.CancelledAt != null);
+        }
+
+        var appointments = await query
             .OrderBy(a => a.StartsAt)
             .Select(a => new AppointmentResponseDto
             {
@@ -207,13 +241,15 @@ public class AppointmentsController(ApplicationDbContext context) : ControllerBa
                 EndsAt = a.EndsAt,
                 CancelledAt = a.CancelledAt,
                 Status = a.CancelledAt.HasValue
-    ? "Cancelled"
-    : context.Visits.Any(v =>
-        v.AppointmentId == a.Id && v.CompletedAt != null)
-        ? "Completed"
-        : context.Visits.Any(v => v.AppointmentId == a.Id)
-            ? "InProgress"
-            : "Booked"
+                    ? "Cancelled"
+                    : context.Visits.Any(v =>
+                        v.AppointmentId == a.Id &&
+                        v.CompletedAt != null)
+                        ? "Completed"
+                        : context.Visits.Any(v =>
+                            v.AppointmentId == a.Id)
+                            ? "InProgress"
+                            : "Booked"
             })
             .ToListAsync(cancellationToken);
 
@@ -275,4 +311,5 @@ public class AppointmentsController(ApplicationDbContext context) : ControllerBa
 
         return Conflict("An appointment that has started or has a visit cannot be cancelled.");
     }
+   
 }
