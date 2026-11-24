@@ -10,6 +10,7 @@ using Eyadty_API.DTOs.Visits;
 using Eyadty_API.DTOs.Prescriptions;
 namespace Eyadty_API.Controllers;
 
+using Microsoft.Data.SqlClient;
 [ApiController]
 [Route("api/[controller]")]
 [Authorize(Roles = "Patient")]
@@ -207,5 +208,61 @@ public class PatientsController(
             .ToListAsync(cancellationToken);
 
         return Ok(visits);
+    }
+    [HttpPost("me")]
+    public async Task<IActionResult> CompleteMyProfile(
+    [FromBody] CompletePatientProfileDto request,
+    CancellationToken cancellationToken)
+    {
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+
+        if (userId is null)
+        {
+            return Unauthorized();
+        }
+
+        var clinicTimeZone = TimeZoneInfo.FindSystemTimeZoneById("Asia/Amman");
+        var clinicNow = TimeZoneInfo.ConvertTime(
+            DateTimeOffset.UtcNow, clinicTimeZone);
+        var today = DateOnly.FromDateTime(clinicNow.DateTime);
+
+        if (request.DateOfBirth is null ||
+            request.DateOfBirth.Value == DateOnly.MinValue ||
+            request.DateOfBirth.Value > today)
+        {
+            return BadRequest(
+                "Date of birth must be a valid date that is not in the future.");
+        }
+
+        var profileExists = await context.Patients
+            .AnyAsync(p => p.UserId == userId, cancellationToken);
+
+        if (profileExists)
+        {
+            return Conflict("Patient profile already exists.");
+        }
+
+        var patient = new Patient
+        {
+            UserId = userId,
+            DateOfBirth = request.DateOfBirth.Value
+        };
+
+        context.Patients.Add(patient);
+
+        try
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException ex)
+            when (ex.InnerException is SqlException sqlException &&
+                  sqlException.Number is 2601 or 2627)
+        {
+            return Conflict("Patient profile already exists.");
+        }
+
+        return CreatedAtAction(
+            nameof(GetMyProfile),
+            new { patient.Id });
     }
 }
