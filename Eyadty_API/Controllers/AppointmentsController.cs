@@ -42,22 +42,42 @@ public class AppointmentsController(ApplicationDbContext context) : ControllerBa
             IsolationLevel.Serializable, cancellationToken);
 
         // Serialize booking requests for this doctor, even when no appointments exist yet.
-        var lockResource = $"Eyadty:Appointments:Doctor:{request.DoctorId}";
+        var patientLockResource =
+      $"Eyadty:Appointments:Patient:{patientId.Value}";
+
+        var doctorLockResource =
+            $"Eyadty:Appointments:Doctor:{request.DoctorId}";
+
         try
         {
             await context.Database.ExecuteSqlInterpolatedAsync($"""
-                DECLARE @result int;
-                EXEC @result = sys.sp_getapplock
-                    @Resource = {lockResource}, @LockMode = 'Exclusive',
-                    @LockOwner = 'Transaction', @LockTimeout = 5000;
-                IF @result < 0 THROW 51000, 'Could not acquire the appointment lock.', 1;
-                """, cancellationToken);
+        DECLARE @result int;
+
+        EXEC @result = sys.sp_getapplock
+            @Resource = {patientLockResource},
+            @LockMode = 'Exclusive',
+            @LockOwner = 'Transaction',
+            @LockTimeout = 5000;
+
+        IF @result < 0
+            THROW 51000, 'Could not acquire the patient booking lock.', 1;
+
+        EXEC @result = sys.sp_getapplock
+            @Resource = {doctorLockResource},
+            @LockMode = 'Exclusive',
+            @LockOwner = 'Transaction',
+            @LockTimeout = 5000;
+
+        IF @result < 0
+            THROW 51000, 'Could not acquire the doctor booking lock.', 1;
+        """, cancellationToken);
         }
         catch (SqlException ex) when (ex.Number == 51000)
         {
-            return Problem("Booking is temporarily busy. Try again.", statusCode: 503);
+            return Problem(
+                "Booking is temporarily busy. Try again.",
+                statusCode: StatusCodes.Status503ServiceUnavailable);
         }
-
         var doctor = await context.Doctors
      .Where(d => d.Id == request.DoctorId)
      .Select(d => new
@@ -116,7 +136,19 @@ public class AppointmentsController(ApplicationDbContext context) : ControllerBa
         {
             return Conflict("The requested slot is already booked.");
         }
+        var patientHasOverlap = await context.Appointments
+    .AnyAsync(a =>
+        a.PatientId == patientId.Value &&
+        a.CancelledAt == null &&
+        a.StartsAt < endsAt &&
+        a.EndsAt > startsAt,
+        cancellationToken);
 
+        if (patientHasOverlap)
+        {
+            return Conflict(
+                "You already have another appointment during this time.");
+        }
         var appointment = new Appointment
         {
             DoctorId = request.DoctorId,
