@@ -1,8 +1,10 @@
 ﻿using Eyadty_API.Data;
 using Eyadty_API.DTOs.Auth;
 using Eyadty_API.Models;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
@@ -78,6 +80,47 @@ namespace Eyadty_API.Controllers
             await transaction.CommitAsync();
 
             return StatusCode(201, new { message = "Registration successful." });
+        }
+
+        [HttpPost("change-password")]
+        [Authorize]
+        public async Task<IActionResult> ChangePassword(
+            [FromBody] ChangePasswordRequestDto request,
+            CancellationToken cancellationToken)
+        {
+            var userId = _userManager.GetUserId(User);
+            if (userId is null)
+            {
+                return Unauthorized();
+            }
+
+            await using var transaction =
+                await _context.Database.BeginTransactionAsync(cancellationToken);
+
+            var user = await _userManager.FindByIdAsync(userId);
+            var tokenVersion = User.FindFirstValue("token_version") ?? "0";
+            if (user is null || !user.IsActive ||
+                tokenVersion != user.TokenVersion.ToString(
+                    System.Globalization.CultureInfo.InvariantCulture))
+            {
+                return Unauthorized();
+            }
+
+            var result = await _userManager.ChangePasswordAsync(
+                user, request.CurrentPassword, request.NewPassword);
+
+            if (!result.Succeeded)
+            {
+                return BadRequest(result.Errors);
+            }
+
+            await _context.Users.Where(u => u.Id == userId)
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(u => u.TokenVersion, u => u.TokenVersion + 1),
+                    cancellationToken);
+
+            await transaction.CommitAsync(cancellationToken);
+            return NoContent();
         }
 
         [HttpPost("login")]
