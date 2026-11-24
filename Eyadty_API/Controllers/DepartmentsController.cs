@@ -71,7 +71,12 @@ namespace Eyadty_API.Controllers
                     Id = d.Id,
                     FullName = d.User.FullName,
                     Specialty = d.Specialty,
-                    AppointmentDurationMinutes = d.AppointmentDurationMinutes
+                    AppointmentDurationMinutes = d.AppointmentDurationMinutes,
+                    DepartmentId = d.DepartmentId,
+                    DepartmentName = d.Department.Name,
+                    IsBookingEnabled = d.IsBookingEnabled,
+                    DepartmentBookingEnabled = d.Department.IsBookingEnabled,
+                    IsActive = d.User.IsActive
                 })
                 .ToListAsync();
             return Ok(doctors);
