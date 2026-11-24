@@ -577,6 +577,7 @@ namespace Eyadty_API.Controllers
                {
                    d.AppointmentDurationMinutes,
                    DoctorBookingEnabled = d.IsBookingEnabled,
+                   DoctorAccountActive = d.User.IsActive,
                    DepartmentBookingEnabled = d.Department.IsBookingEnabled
                })
                 .FirstOrDefaultAsync();
@@ -588,7 +589,8 @@ namespace Eyadty_API.Controllers
 
             var slots = new List<DoctorAvailabilitySlotDto>();
 
-            if (!doctor.DoctorBookingEnabled || !doctor.DepartmentBookingEnabled)
+            if (!doctor.DoctorBookingEnabled || !doctor.DepartmentBookingEnabled ||
+                !doctor.DoctorAccountActive)
             {
                 return Ok(slots);
             }
