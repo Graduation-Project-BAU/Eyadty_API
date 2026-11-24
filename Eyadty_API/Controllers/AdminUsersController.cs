@@ -47,6 +47,18 @@ public class AdminUsersController(ApplicationDbContext context) : ControllerBase
     {
         var isActive = request.IsActive!.Value;
         var actorId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        await context.Database.ExecuteSqlRawAsync("""
+            DECLARE @result int;
+            EXEC @result = sys.sp_getapplock @Resource = 'Eyadty:AccountStatus',
+                @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 15000;
+            IF @result < 0 THROW 51000, 'Account updates are busy.', 1;
+            """, cancellationToken);
+        if (!await context.Users.AnyAsync(u => u.Id == actorId && u.IsActive, cancellationToken))
+        {
+            return Unauthorized();
+        }
+
         if (actorId == id && !isActive)
         {
             return Conflict("You cannot deactivate your own administrator account.");
@@ -72,6 +84,7 @@ public class AdminUsersController(ApplicationDbContext context) : ControllerBase
                 .SetProperty(u => u.ConcurrencyStamp, concurrencyStamp),
                 cancellationToken);
 
+        await transaction.CommitAsync(cancellationToken);
         return NoContent();
     }
 
