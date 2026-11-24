@@ -88,7 +88,8 @@ namespace Eyadty_API.Controllers
             var email = request.Email.Trim();
             var user = await _userManager.FindByEmailAsync(email);
 
-            if (user is null || !await _userManager.CheckPasswordAsync(user, request.Password))
+            if (user is null || !user.IsActive ||
+                !await _userManager.CheckPasswordAsync(user, request.Password))
             {
                 return Unauthorized(new { message = "Invalid email or password." });
             }
@@ -117,7 +118,9 @@ namespace Eyadty_API.Controllers
                 claims:
                 [
                     new Claim(ClaimTypes.NameIdentifier, user.Id),
-                    new Claim(ClaimTypes.Role, role)
+                    new Claim(ClaimTypes.Role, role),
+                    new Claim("token_version", user.TokenVersion.ToString(
+                        System.Globalization.CultureInfo.InvariantCulture))
                 ],
                 expires: DateTime.UtcNow.AddHours(1),
                 signingCredentials: credentials);
