@@ -192,6 +192,8 @@ public class AppointmentsController(ApplicationDbContext context) : ControllerBa
             return Unauthorized();
         }
 
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        await AppointmentLock.AcquireAsync(context, id, cancellationToken);
         var now = DateTimeOffset.UtcNow;
 
         var cancelledCount = await context.Appointments
@@ -199,7 +201,8 @@ public class AppointmentsController(ApplicationDbContext context) : ControllerBa
                 a.Id == id &&
                 a.Patient.UserId == userId &&
                 a.CancelledAt == null &&
-                a.StartsAt > now)
+                a.StartsAt > now &&
+                !context.Visits.Any(v => v.AppointmentId == a.Id))
             .ExecuteUpdateAsync(
                 setters => setters.SetProperty(
                     a => a.CancelledAt,
@@ -208,6 +211,7 @@ public class AppointmentsController(ApplicationDbContext context) : ControllerBa
 
         if (cancelledCount > 0)
         {
+            await transaction.CommitAsync(cancellationToken);
             return NoContent();
         }
 
@@ -230,6 +234,6 @@ public class AppointmentsController(ApplicationDbContext context) : ControllerBa
             return NoContent();
         }
 
-        return Conflict("An appointment that has started cannot be cancelled.");
+        return Conflict("An appointment that has started or has a visit cannot be cancelled.");
     }
 }
