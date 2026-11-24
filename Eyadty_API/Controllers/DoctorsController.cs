@@ -672,27 +672,63 @@ namespace Eyadty_API.Controllers
 
         [HttpGet("me/appointments")]
         [Authorize(Roles = "Doctor")]
-        public async Task<IActionResult> GetMyAppointments(CancellationToken cancellationToken)
+        public async Task<IActionResult> GetMyAppointments(
+     [FromQuery] string? filter,
+     CancellationToken cancellationToken)
         {
+            filter = filter?.Trim().ToLowerInvariant();
+
+            if (!string.IsNullOrEmpty(filter) &&
+                filter != "upcoming" &&
+                filter != "past" &&
+                filter != "cancelled")
+            {
+                return BadRequest(
+                    "Filter must be upcoming, past, or cancelled.");
+            }
+
             var userId = _userManager.GetUserId(User);
+
             if (userId is null)
             {
                 return Unauthorized();
             }
+
             var doctor = await _context.Doctors
                 .AsNoTracking()
                 .Where(d => d.UserId == userId)
                 .Select(d => new { d.Id })
                 .FirstOrDefaultAsync(cancellationToken);
+
             if (doctor is null)
             {
                 return NotFound("Doctor not found.");
             }
 
+            var now = DateTimeOffset.UtcNow;
 
-            var appointments = await _context.Appointments
+            var query = _context.Appointments
                 .AsNoTracking()
-                .Where(a => a.DoctorId == doctor.Id)
+                .Where(a => a.DoctorId == doctor.Id);
+
+            if (filter == "upcoming")
+            {
+                query = query.Where(a =>
+                    a.CancelledAt == null &&
+                    a.StartsAt > now);
+            }
+            else if (filter == "past")
+            {
+                query = query.Where(a =>
+                    a.CancelledAt == null &&
+                    a.EndsAt <= now);
+            }
+            else if (filter == "cancelled")
+            {
+                query = query.Where(a => a.CancelledAt != null);
+            }
+
+            var appointments = await query
                 .OrderBy(a => a.StartsAt)
                 .Select(a => new
                 {
@@ -703,15 +739,18 @@ namespace Eyadty_API.Controllers
                     a.EndsAt,
                     a.CancelledAt,
                     Status = a.CancelledAt.HasValue
-    ? "Cancelled"
-    : _context.Visits.Any(v =>
-        v.AppointmentId == a.Id && v.CompletedAt != null)
-        ? "Completed"
-        : _context.Visits.Any(v => v.AppointmentId == a.Id)
-            ? "InProgress"
-            : "Booked"
+                        ? "Cancelled"
+                        : _context.Visits.Any(v =>
+                            v.AppointmentId == a.Id &&
+                            v.CompletedAt != null)
+                            ? "Completed"
+                            : _context.Visits.Any(v =>
+                                v.AppointmentId == a.Id)
+                                ? "InProgress"
+                                : "Booked"
                 })
                 .ToListAsync(cancellationToken);
+
             return Ok(appointments);
         }
         [HttpGet("me/working-hours")]
