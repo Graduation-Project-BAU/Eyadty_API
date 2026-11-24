@@ -14,13 +14,26 @@ public class AdminAppointmentsController(ApplicationDbContext context) : Control
 {
     [HttpGet]
     public async Task<IActionResult> GetAppointments(
-        [FromQuery] DateOnly? date,
-        [FromQuery, Range(1, int.MaxValue)] int? doctorId,
-        [FromQuery, Range(1, 1000000)] int page = 1,
-        [FromQuery, Range(1, 100)] int pageSize = 20,
-        CancellationToken cancellationToken = default)
+      [FromQuery] DateOnly? date,
+      [FromQuery, Range(1, int.MaxValue)] int? doctorId,
+      [FromQuery] string? filter,
+      [FromQuery, Range(1, 1000000)] int page = 1,
+      [FromQuery, Range(1, 100)] int pageSize = 20,
+      CancellationToken cancellationToken = default)
     {
+        filter = filter?.Trim().ToLowerInvariant();
+
+        if (!string.IsNullOrEmpty(filter) &&
+            filter != "upcoming" &&
+            filter != "past" &&
+            filter != "cancelled")
+        {
+            return BadRequest(
+                "Filter must be upcoming, past, or cancelled.");
+        }
+
         var query = AppointmentResponses();
+
         if (doctorId.HasValue)
         {
             query = query.Where(a => a.DoctorId == doctorId.Value);
@@ -28,24 +41,64 @@ public class AdminAppointmentsController(ApplicationDbContext context) : Control
 
         if (date.HasValue)
         {
-            if (date.Value == DateOnly.MaxValue || date.Value == DateOnly.MinValue)
+            if (date.Value == DateOnly.MaxValue ||
+                date.Value == DateOnly.MinValue)
             {
                 return BadRequest("Date is out of range.");
             }
 
             var timeZone = TimeZoneInfo.FindSystemTimeZoneById("Asia/Amman");
-            var dayStart = new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(
-                date.Value.ToDateTime(TimeOnly.MinValue), timeZone));
-            var dayEnd = new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(
-                date.Value.AddDays(1).ToDateTime(TimeOnly.MinValue), timeZone));
-            query = query.Where(a => a.StartsAt < dayEnd && a.EndsAt > dayStart);
+
+            var dayStart = new DateTimeOffset(
+                TimeZoneInfo.ConvertTimeToUtc(
+                    date.Value.ToDateTime(TimeOnly.MinValue),
+                    timeZone));
+
+            var dayEnd = new DateTimeOffset(
+                TimeZoneInfo.ConvertTimeToUtc(
+                    date.Value.AddDays(1).ToDateTime(TimeOnly.MinValue),
+                    timeZone));
+
+            query = query.Where(a =>
+                a.StartsAt < dayEnd &&
+                a.EndsAt > dayStart);
+        }
+
+        var now = DateTimeOffset.UtcNow;
+
+        if (filter == "upcoming")
+        {
+            query = query.Where(a =>
+                a.CancelledAt == null &&
+                a.StartsAt > now);
+        }
+        else if (filter == "past")
+        {
+            query = query.Where(a =>
+                a.CancelledAt == null &&
+                a.EndsAt <= now);
+        }
+        else if (filter == "cancelled")
+        {
+            query = query.Where(a => a.CancelledAt != null);
         }
 
         var totalCount = await query.CountAsync(cancellationToken);
-        var appointments = await query.OrderBy(a => a.StartsAt).ThenBy(a => a.Id)
-            .Skip((page - 1) * pageSize).Take(pageSize)
+
+        var appointments = await query
+            .OrderBy(a => a.StartsAt)
+            .ThenBy(a => a.Id)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
             .ToListAsync(cancellationToken);
-        return Ok(new { page, pageSize, totalCount, items = appointments });
+
+        return Ok(new
+        {
+            page,
+            pageSize,
+            totalCount,
+            items = appointments
+        });
     }
 
     [HttpGet("{id:int}")]
