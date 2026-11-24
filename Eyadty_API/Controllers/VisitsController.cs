@@ -32,6 +32,9 @@ public class VisitsController : ControllerBase
             return Unauthorized();
         }
 
+        await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+        await AppointmentLock.AcquireAsync(_context, request.AppointmentId, cancellationToken);
+
         var appointment = await _context.Appointments
             .AsNoTracking()
             .Where(a =>
@@ -82,6 +85,7 @@ public class VisitsController : ControllerBase
             return Conflict("A visit already exists for this appointment.");
         }
 
+        await transaction.CommitAsync(cancellationToken);
         return StatusCode(StatusCodes.Status201Created, new
         {
             visit.Id,
