@@ -66,6 +66,9 @@ public class AdminAppointmentsController(ApplicationDbContext context) : Control
     public async Task<IActionResult> CancelAppointment(
         int id, CancellationToken cancellationToken)
     {
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        await AppointmentLock.AcquireAsync(context, id, cancellationToken);
+
         var now = DateTimeOffset.UtcNow;
         var updated = await context.Appointments
             .Where(a => a.Id == id && a.CancelledAt == null && a.StartsAt > now &&
@@ -75,6 +78,7 @@ public class AdminAppointmentsController(ApplicationDbContext context) : Control
                 cancellationToken);
         if (updated > 0)
         {
+            await transaction.CommitAsync(cancellationToken);
             return NoContent();
         }
 
