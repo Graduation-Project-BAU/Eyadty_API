@@ -1,5 +1,6 @@
 using Eyadty_API.Data;
 using Eyadty_API.Models;
+using Eyadty_API.Security;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
@@ -61,6 +62,10 @@ builder.Services
 
             ValidateLifetime = true,
             RoleClaimType = ClaimTypes.Role
+        };
+        options.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = AccountTokenValidation.ValidateAsync
         };
     });
 
