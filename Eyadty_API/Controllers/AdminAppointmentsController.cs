@@ -62,6 +62,39 @@ public class AdminAppointmentsController(ApplicationDbContext context) : Control
         return Ok(appointment);
     }
 
+    [HttpDelete("{id:int}")]
+    public async Task<IActionResult> CancelAppointment(
+        int id, CancellationToken cancellationToken)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var updated = await context.Appointments
+            .Where(a => a.Id == id && a.CancelledAt == null && a.StartsAt > now &&
+                !context.Visits.Any(v => v.AppointmentId == a.Id))
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(a => a.CancelledAt, (DateTimeOffset?)now),
+                cancellationToken);
+        if (updated > 0)
+        {
+            return NoContent();
+        }
+
+        var appointment = await context.Appointments.AsNoTracking()
+            .Where(a => a.Id == id)
+            .Select(a => new { a.CancelledAt })
+            .SingleOrDefaultAsync(cancellationToken);
+        if (appointment is null)
+        {
+            return NotFound("Appointment not found.");
+        }
+
+        if (appointment.CancelledAt.HasValue)
+        {
+            return NoContent();
+        }
+
+        return Conflict("Only future appointments without a started visit can be cancelled.");
+    }
+
     private IQueryable<AdminAppointmentResponseDto> AppointmentResponses() =>
         context.Appointments.AsNoTracking().Select(a => new AdminAppointmentResponseDto
         {
