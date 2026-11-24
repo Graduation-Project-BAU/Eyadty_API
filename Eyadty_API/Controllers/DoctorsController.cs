@@ -475,38 +475,31 @@ namespace Eyadty_API.Controllers
         [Authorize(Roles = "Admin")]
         public async Task<IActionResult> DeleteDoctor(int id)
         {
-
+            await using var transaction = await _context.Database.BeginTransactionAsync();
             var doctor = await _context.Doctors.FindAsync(id);
-
-            if (doctor == null)
+            if (doctor is null)
             {
                 return NotFound("Doctor not found.");
             }
 
-
-            var user = await _userManager.FindByIdAsync(doctor.UserId);
-
-            if (user == null)
+            if (doctor.UserId == _userManager.GetUserId(User))
             {
-                return NotFound("Doctor user account not found.");
+                return Conflict("You cannot deactivate your own account.");
             }
 
+            var concurrencyStamp = Guid.NewGuid().ToString();
+            await _context.Users
+                .Where(u => u.Id == doctor.UserId && u.IsActive)
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(u => u.IsActive, false)
+                    .SetProperty(u => u.TokenVersion, u => u.TokenVersion + 1)
+                    .SetProperty(u => u.ConcurrencyStamp, concurrencyStamp));
 
-            _context.Doctors.Remove(doctor);
-
+            doctor.IsBookingEnabled = false;
             await _context.SaveChangesAsync();
-
-
-            var result = await _userManager.DeleteAsync(user);
-
-            if (!result.Succeeded)
-            {
-                return BadRequest(result.Errors);
-            }
-
+            await transaction.CommitAsync();
             return NoContent();
         }
-
 
    [HttpPut("{id:int}/working-hours")]
         [Authorize(Roles = "Admin")]
