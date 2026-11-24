@@ -705,7 +705,8 @@ namespace Eyadty_API.Controllers
                     a.PatientId,
                     PatientName = a.Patient.User.FullName,
                     a.StartsAt,
-                    a.EndsAt
+                    a.EndsAt,
+                    a.CancelledAt
                 })
                 .ToListAsync(cancellationToken);
             return Ok(appointments);
