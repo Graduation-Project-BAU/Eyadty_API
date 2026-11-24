@@ -64,6 +64,7 @@ public class AppointmentsController(ApplicationDbContext context) : ControllerBa
      {
          d.AppointmentDurationMinutes,
          DoctorBookingEnabled = d.IsBookingEnabled,
+         DoctorAccountActive = d.User.IsActive,
          DepartmentBookingEnabled = d.Department.IsBookingEnabled
      })
      .SingleOrDefaultAsync(cancellationToken);
@@ -78,7 +79,7 @@ public class AppointmentsController(ApplicationDbContext context) : ControllerBa
             return Conflict("Booking is disabled for this department.");
         }
 
-        if (!doctor.DoctorBookingEnabled)
+        if (!doctor.DoctorBookingEnabled || !doctor.DoctorAccountActive)
         {
             return Conflict("Booking is disabled for this doctor.");
         }
