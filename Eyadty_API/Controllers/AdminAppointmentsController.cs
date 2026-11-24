@@ -48,6 +48,20 @@ public class AdminAppointmentsController(ApplicationDbContext context) : Control
         return Ok(new { page, pageSize, totalCount, items = appointments });
     }
 
+    [HttpGet("{id:int}")]
+    public async Task<ActionResult<AdminAppointmentResponseDto>> GetAppointment(
+        int id, CancellationToken cancellationToken)
+    {
+        var appointment = await AppointmentResponses()
+            .SingleOrDefaultAsync(a => a.Id == id, cancellationToken);
+        if (appointment is null)
+        {
+            return NotFound("Appointment not found.");
+        }
+
+        return Ok(appointment);
+    }
+
     private IQueryable<AdminAppointmentResponseDto> AppointmentResponses() =>
         context.Appointments.AsNoTracking().Select(a => new AdminAppointmentResponseDto
         {
