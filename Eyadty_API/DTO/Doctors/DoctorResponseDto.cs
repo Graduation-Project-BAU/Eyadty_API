@@ -9,5 +9,10 @@
         public string Specialty { get; set; } = string.Empty;
 
         public int AppointmentDurationMinutes { get; set; }
+        public int DepartmentId { get; set; }
+        public string DepartmentName { get; set; } = string.Empty;
+        public bool IsBookingEnabled { get; set; }
+        public bool DepartmentBookingEnabled { get; set; }
+        public bool IsActive { get; set; }
     }
 }
