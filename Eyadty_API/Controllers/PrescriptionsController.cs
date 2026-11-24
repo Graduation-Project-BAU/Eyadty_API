@@ -20,6 +20,56 @@ public class PrescriptionsController : ControllerBase
     {
         _context = context;
     }
+
+    [HttpGet("{id:int}")]
+    [Authorize(Roles = "Patient,Doctor")]
+    public async Task<ActionResult<PrescriptionResponseDto>> GetPrescriptionById(
+        int id, CancellationToken cancellationToken)
+    {
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (userId is null)
+        {
+            return Unauthorized();
+        }
+
+        var isPatient = User.IsInRole("Patient");
+        var isDoctor = User.IsInRole("Doctor");
+
+        var prescription = await _context.Prescriptions
+            .AsNoTracking()
+            .Where(p => p.Id == id &&
+                ((isPatient && p.Visit.Appointment.Patient.UserId == userId) ||
+                 (isDoctor && p.Visit.Appointment.Doctor.UserId == userId)))
+            .Select(p => new PrescriptionResponseDto
+            {
+                Id = p.Id,
+                VisitId = p.VisitId,
+                DoctorId = p.Visit.Appointment.DoctorId,
+                DoctorName = p.Visit.Appointment.Doctor.User.FullName,
+                IssuedAt = p.IssuedAt,
+                Items = p.Items.OrderBy(item => item.Id)
+                    .Select(item => new PrescriptionItemResponseDto
+                    {
+                        Id = item.Id,
+                        MedicationName = item.MedicationName,
+                        Dose = item.Dose,
+                        Frequency = item.Frequency,
+                        Duration = item.Duration,
+                        Quantity = item.Quantity,
+                        Unit = item.Unit,
+                        Instructions = item.Instructions
+                    }).ToList()
+            })
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (prescription is null)
+        {
+            return NotFound("Prescription not found.");
+        }
+
+        return Ok(prescription);
+    }
+
     [HttpPost]
     [Authorize(Roles = "Doctor")]
     public async Task<ActionResult<PrescriptionResponseDto>> CreatePrescription(
