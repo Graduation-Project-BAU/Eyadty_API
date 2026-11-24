@@ -4,6 +4,7 @@ using Eyadty_API.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using System.IdentityModel.Tokens.Jwt;
@@ -126,15 +127,54 @@ namespace Eyadty_API.Controllers
         [HttpPost("login")]
         public async Task<IActionResult> Login(
             [FromBody] LoginRequestDto request,
-            [FromServices] IConfiguration configuration)
+            [FromServices] IConfiguration configuration,
+            [FromServices] SignInManager<ApplicationUser> signInManager,
+            CancellationToken cancellationToken)
         {
             var email = request.Email.Trim();
-            var user = await _userManager.FindByEmailAsync(email);
+            var normalizedEmail = _userManager.NormalizeEmail(email);
+            var userId = await _context.Users.AsNoTracking()
+                .Where(u => u.NormalizedEmail == normalizedEmail)
+                .Select(u => u.Id)
+                .SingleOrDefaultAsync(cancellationToken);
 
-            if (user is null || !user.IsActive ||
-                !await _userManager.CheckPasswordAsync(user, request.Password))
+            if (userId is null)
             {
-                return Unauthorized(new { message = "Invalid email or password." });
+                return Unauthorized(new { message = "Invalid credentials or account temporarily unavailable." });
+            }
+
+            await using var transaction =
+                await _context.Database.BeginTransactionAsync(cancellationToken);
+            var lockResource = $"Eyadty:Login:{userId}";
+            try
+            {
+                // Serialize attempts so concurrent failures cannot lose increments to the Identity counter.
+                await _context.Database.ExecuteSqlInterpolatedAsync($"""
+                    DECLARE @result int;
+                    EXEC @result = sys.sp_getapplock @Resource = {lockResource},
+                        @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 15000;
+                    IF @result < 0 THROW 51000, 'Login attempts are busy.', 1;
+                    """, cancellationToken);
+            }
+            catch (SqlException ex) when (ex.Number == 51000)
+            {
+                return Problem("Login is temporarily busy. Try again.", statusCode: 503);
+            }
+
+            var user = await _userManager.FindByIdAsync(userId);
+            if (user is null || !user.IsActive)
+            {
+                return Unauthorized(new { message = "Invalid credentials or account temporarily unavailable." });
+            }
+
+            var result = await signInManager.CheckPasswordSignInAsync(
+                user, request.Password, lockoutOnFailure: true);
+
+            // Commit failed-attempt counters and lockout timestamps as well as successful resets.
+            await transaction.CommitAsync(cancellationToken);
+            if (!result.Succeeded)
+            {
+                return Unauthorized(new { message = "Invalid credentials or account temporarily unavailable." });
             }
 
             var roles = await _userManager.GetRolesAsync(user);
