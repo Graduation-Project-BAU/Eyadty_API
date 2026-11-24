@@ -6,6 +6,7 @@ using Eyadty_API.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using System.ComponentModel.DataAnnotations;
 
@@ -419,34 +420,78 @@ namespace Eyadty_API.Controllers
         [HttpPut("{id:int}")]
         [Authorize(Roles = "Admin")]
         public async Task<IActionResult> UpdateDoctor(
-            int id,
-            [FromBody] UpdateDoctorDto updateDoctorDto)
+     int id,
+     [FromBody] UpdateDoctorDto updateDoctorDto)
         {
+            await using var transaction =
+                await _context.Database.BeginTransactionAsync();
+
+            var lockResource = $"Eyadty:Appointments:Doctor:{id}";
+
+            try
+            {
+                await _context.Database.ExecuteSqlInterpolatedAsync($"""
+            DECLARE @result int;
+
+            EXEC @result = sys.sp_getapplock
+                @Resource = {lockResource},
+                @LockMode = 'Exclusive',
+                @LockOwner = 'Transaction',
+                @LockTimeout = 5000;
+
+            IF @result < 0
+                THROW 51000, 'Could not acquire the doctor booking lock.', 1;
+            """);
+            }
+            catch (SqlException ex) when (ex.Number == 51000)
+            {
+                return Problem(
+                    "The doctor's booking settings are temporarily busy. Try again.",
+                    statusCode: StatusCodes.Status503ServiceUnavailable);
+            }
 
             var doctor = await _context.Doctors.FindAsync(id);
 
-            if (doctor == null)
+            if (doctor is null)
             {
                 return NotFound("Doctor not found.");
             }
 
-
             var department = await _context.Departments
                 .FindAsync(updateDoctorDto.DepartmentId);
 
-            if (department == null)
+            if (department is null)
             {
                 return BadRequest("Department does not exist.");
             }
 
+            var durationChanged =
+                doctor.AppointmentDurationMinutes !=
+                updateDoctorDto.AppointmentDurationMinutes;
+
+            if (durationChanged)
+            {
+                var now = DateTimeOffset.UtcNow;
+
+                var hasFutureAppointments = await _context.Appointments
+                    .AnyAsync(a =>
+                        a.DoctorId == id &&
+                        a.CancelledAt == null &&
+                        a.StartsAt > now);
+
+                if (hasFutureAppointments)
+                {
+                    return Conflict(
+                        "Appointment duration cannot be changed while the doctor has future appointments.");
+                }
+            }
 
             var user = await _userManager.FindByIdAsync(doctor.UserId);
 
-            if (user == null)
+            if (user is null)
             {
                 return NotFound("Doctor user account not found.");
             }
-
 
             user.FullName = updateDoctorDto.FullName.Trim();
 
@@ -457,15 +502,13 @@ namespace Eyadty_API.Controllers
                 return BadRequest(userResult.Errors);
             }
 
-
             doctor.Specialty = updateDoctorDto.Specialty.Trim();
-
             doctor.AppointmentDurationMinutes =
                 updateDoctorDto.AppointmentDurationMinutes;
-
             doctor.DepartmentId = updateDoctorDto.DepartmentId;
 
             await _context.SaveChangesAsync();
+            await transaction.CommitAsync();
 
             return NoContent();
         }
@@ -501,13 +544,15 @@ namespace Eyadty_API.Controllers
             return NoContent();
         }
 
-   [HttpPut("{id:int}/working-hours")]
+        [HttpPut("{id:int}/working-hours")]
         [Authorize(Roles = "Admin")]
         public async Task<IActionResult> SetWorkingHours(
-    int id,
-    [FromBody] SetDoctorWorkingHoursDto request)
+           int id,
+           [FromBody] SetDoctorWorkingHoursDto request)
         {
-            var doctorExists = await _context.Doctors.AnyAsync(d => d.Id == id);
+            var doctorExists = await _context.Doctors
+                .AnyAsync(d => d.Id == id);
+
             if (!doctorExists)
             {
                 return NotFound();
@@ -521,7 +566,8 @@ namespace Eyadty_API.Controllers
                 h.EndTime is not { } end ||
                 start >= end))
             {
-                return BadRequest("Each period must have a valid day and a start time before its end time.");
+                return BadRequest(
+                    "Each period must have a valid day and a start time before its end time.");
             }
 
             var hours = request.Hours
@@ -544,17 +590,75 @@ namespace Eyadty_API.Controllers
                 if (previous.DayOfWeek == current.DayOfWeek &&
                     current.StartTime < previous.EndTime)
                 {
-                    return BadRequest("Working hours on the same day must not overlap.");
+                    return BadRequest(
+                        "Working hours on the same day must not overlap.");
                 }
             }
 
-            await using var transaction = await _context.Database.BeginTransactionAsync();
+            await using var transaction =
+                await _context.Database.BeginTransactionAsync();
+
+            var lockResource = $"Eyadty:Appointments:Doctor:{id}";
+
+            try
+            {
+                await _context.Database.ExecuteSqlInterpolatedAsync($"""
+            DECLARE @result int;
+
+            EXEC @result = sys.sp_getapplock
+                @Resource = {lockResource},
+                @LockMode = 'Exclusive',
+                @LockOwner = 'Transaction',
+                @LockTimeout = 5000;
+
+            IF @result < 0
+                THROW 51000, 'Could not acquire the doctor booking lock.', 1;
+            """);
+            }
+            catch (SqlException ex) when (ex.Number == 51000)
+            {
+                return Problem(
+                    "The doctor's schedule is temporarily busy. Try again.",
+                    statusCode: StatusCodes.Status503ServiceUnavailable);
+            }
+
+            var currentHours = await _context.DoctorWorkingHours
+                .AsNoTracking()
+                .Where(h => h.DoctorId == id)
+                .OrderBy(h => h.DayOfWeek)
+                .ThenBy(h => h.StartTime)
+                .ToListAsync();
+
+            var scheduleUnchanged = currentHours
+                .Select(h => (h.DayOfWeek, h.StartTime, h.EndTime))
+                .SequenceEqual(
+                    hours.Select(h => (h.DayOfWeek, h.StartTime, h.EndTime)));
+
+            if (scheduleUnchanged)
+            {
+                return NoContent();
+            }
+
+            var now = DateTimeOffset.UtcNow;
+
+            var hasFutureAppointments = await _context.Appointments
+                .AnyAsync(a =>
+                    a.DoctorId == id &&
+                    a.CancelledAt == null &&
+                    a.StartsAt > now);
+
+            if (hasFutureAppointments)
+            {
+                return Conflict(
+                    "Working hours cannot be changed while the doctor has future appointments.");
+            }
 
             await _context.DoctorWorkingHours
                 .Where(h => h.DoctorId == id)
                 .ExecuteDeleteAsync();
 
             _context.DoctorWorkingHours.AddRange(hours);
+
             await _context.SaveChangesAsync();
             await transaction.CommitAsync();
 
