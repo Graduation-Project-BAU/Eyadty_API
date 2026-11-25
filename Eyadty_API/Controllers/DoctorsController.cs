@@ -791,9 +791,10 @@ namespace Eyadty_API.Controllers
 
         [HttpGet("me/appointments")]
         [Authorize(Roles = "Doctor")]
-        public async Task<IActionResult> GetMyAppointments(
-     [FromQuery] string? filter,
-     CancellationToken cancellationToken)
+        public async Task<ActionResult<List<DoctorAppointmentResponseDto>>>
+    GetMyAppointments(
+        [FromQuery] string? filter,
+        CancellationToken cancellationToken)
         {
             filter = filter?.Trim().ToLowerInvariant();
 
@@ -848,27 +849,27 @@ namespace Eyadty_API.Controllers
             }
 
             var appointments = await query
-                .OrderBy(a => a.StartsAt)
-                .Select(a => new
-                {
-                    a.Id,
-                    a.PatientId,
-                    PatientName = a.Patient.User.FullName,
-                    a.StartsAt,
-                    a.EndsAt,
-                    a.CancelledAt,
-                    Status = a.CancelledAt.HasValue
-                        ? "Cancelled"
-                        : _context.Visits.Any(v =>
-                            v.AppointmentId == a.Id &&
-                            v.CompletedAt != null)
-                            ? "Completed"
-                            : _context.Visits.Any(v =>
-                                v.AppointmentId == a.Id)
-                                ? "InProgress"
-                                : "Booked"
-                })
-                .ToListAsync(cancellationToken);
+     .OrderBy(a => a.StartsAt)
+     .Select(a => new DoctorAppointmentResponseDto
+     {
+         Id = a.Id,
+         PatientId = a.PatientId,
+         PatientName = a.Patient.User.FullName,
+         StartsAt = a.StartsAt,
+         EndsAt = a.EndsAt,
+         CancelledAt = a.CancelledAt,
+         Status = a.CancelledAt.HasValue
+             ? "Cancelled"
+             : _context.Visits.Any(v =>
+                 v.AppointmentId == a.Id &&
+                 v.CompletedAt != null)
+                 ? "Completed"
+                 : _context.Visits.Any(v =>
+                     v.AppointmentId == a.Id)
+                     ? "InProgress"
+                     : "Booked"
+     })
+     .ToListAsync(cancellationToken);
 
             return Ok(appointments);
         }
