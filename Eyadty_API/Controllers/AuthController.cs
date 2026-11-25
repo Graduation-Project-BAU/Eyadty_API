@@ -123,6 +123,43 @@ namespace Eyadty_API.Controllers
             await transaction.CommitAsync(cancellationToken);
             return NoContent();
         }
+        [HttpPost("logout-all")]
+        [Authorize]
+        public async Task<IActionResult> LogoutAll(
+    CancellationToken cancellationToken)
+        {
+            var userId = _userManager.GetUserId(User);
+            var versionClaim = User.FindFirstValue("token_version") ?? "0";
+
+            if (userId is null ||
+                !int.TryParse(
+                    versionClaim,
+                    System.Globalization.NumberStyles.None,
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    out var tokenVersion))
+            {
+                return Unauthorized();
+            }
+
+            var concurrencyStamp = Guid.NewGuid().ToString();
+
+            var updatedCount = await _context.Users
+                .Where(u =>
+                    u.Id == userId &&
+                    u.IsActive &&
+                    u.TokenVersion == tokenVersion)
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(u => u.TokenVersion, u => u.TokenVersion + 1)
+                    .SetProperty(u => u.ConcurrencyStamp, concurrencyStamp),
+                    cancellationToken);
+
+            if (updatedCount == 0)
+            {
+                return Unauthorized();
+            }
+
+            return NoContent();
+        }
 
         [HttpPost("login")]
         public async Task<IActionResult> Login(
