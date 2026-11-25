@@ -14,4 +14,5 @@ public class Visit
     public string Diagnosis { get; set; } = string.Empty;
     public string PatientInstructions { get; set; } = string.Empty;
     public string PrivateNotes { get; set; } = string.Empty;
+    public DateTimeOffset? UpdatedAt { get; set; }
 }

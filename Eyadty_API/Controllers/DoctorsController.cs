@@ -107,7 +107,8 @@ namespace Eyadty_API.Controllers
                     Complaint = v.Complaint,
                     Diagnosis = v.Diagnosis,
                     PatientInstructions = v.PatientInstructions,
-                    PrivateNotes = v.PrivateNotes
+                    PrivateNotes = v.PrivateNotes,
+                    UpdatedAt = v.UpdatedAt,
                 })
                 .ToListAsync(cancellationToken);
 

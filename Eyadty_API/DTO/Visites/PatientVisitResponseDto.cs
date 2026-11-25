@@ -16,4 +16,5 @@ public class PatientVisitResponseDto
     public string Complaint { get; set; } = string.Empty;
     public string Diagnosis { get; set; } = string.Empty;
     public string PatientInstructions { get; set; } = string.Empty;
+    public DateTimeOffset? UpdatedAt { get; set; }
 }

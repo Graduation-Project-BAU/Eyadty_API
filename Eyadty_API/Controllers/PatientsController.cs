@@ -204,7 +204,8 @@ public class PatientsController(
                 CompletedAt = v.CompletedAt,
                 Complaint = v.Complaint,
                 Diagnosis = v.Diagnosis,
-                PatientInstructions = v.PatientInstructions
+                PatientInstructions = v.PatientInstructions,
+                UpdatedAt = v.UpdatedAt,
             })
             .ToListAsync(cancellationToken);
 
