@@ -9,6 +9,6 @@ public class PrescriptionResponseDto
     public string DoctorName { get; set; } = string.Empty;
 
     public DateTimeOffset IssuedAt { get; set; }
-
+    public DateTimeOffset? UpdatedAt { get; set; }
     public List<PrescriptionItemResponseDto> Items { get; set; } = new();
 }

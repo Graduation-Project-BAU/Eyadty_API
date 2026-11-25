@@ -51,6 +51,7 @@ public class PatientsController(
                 DoctorId = p.Visit.Appointment.DoctorId,
                 DoctorName = p.Visit.Appointment.Doctor.User.FullName,
                 IssuedAt = p.IssuedAt,
+                UpdatedAt = p.UpdatedAt,
                 Items = p.Items.OrderBy(item => item.Id)
                     .Select(item => new PrescriptionItemResponseDto
                     {

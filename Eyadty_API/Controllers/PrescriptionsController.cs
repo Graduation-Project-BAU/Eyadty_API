@@ -47,6 +47,7 @@ public class PrescriptionsController : ControllerBase
                 DoctorId = p.Visit.Appointment.DoctorId,
                 DoctorName = p.Visit.Appointment.Doctor.User.FullName,
                 IssuedAt = p.IssuedAt,
+                UpdatedAt = p.UpdatedAt,
                 Items = p.Items.OrderBy(item => item.Id)
                     .Select(item => new PrescriptionItemResponseDto
                     {
@@ -173,6 +174,7 @@ public class PrescriptionsController : ControllerBase
                 DoctorId = visit.DoctorId,
                 DoctorName = visit.DoctorName,
                 IssuedAt = prescription.IssuedAt,
+                UpdatedAt = prescription.UpdatedAt,
                 Items = prescription.Items.Select(item =>
                     new PrescriptionItemResponseDto
                     {
@@ -186,5 +188,114 @@ public class PrescriptionsController : ControllerBase
                         Instructions = item.Instructions
                     }).ToList()
             });
+    }
+    [HttpPut("{id:int}")]
+    [Authorize(Roles = "Doctor")]
+    public async Task<IActionResult> UpdatePrescription(
+    int id,
+    [FromBody] UpdatePrescriptionDto request,
+    CancellationToken cancellationToken)
+    {
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+
+        if (userId is null)
+        {
+            return Unauthorized();
+        }
+
+        if (request.Items is null ||
+            request.Items.Count == 0 ||
+            request.Items.Any(item => item is null))
+        {
+            return BadRequest(
+                "At least one valid medication item is required.");
+        }
+
+        foreach (var item in request.Items)
+        {
+            if (item.Quantity.HasValue !=
+                !string.IsNullOrWhiteSpace(item.Unit))
+            {
+                return BadRequest(
+                    "Quantity and unit must be provided together.");
+            }
+
+            if (item.Quantity.HasValue &&
+                decimal.Round(item.Quantity.Value, 2) != item.Quantity.Value)
+            {
+                return BadRequest(
+                    "Quantity supports up to two decimal places.");
+            }
+        }
+
+        await using var transaction =
+            await _context.Database.BeginTransactionAsync(cancellationToken);
+
+        var lockResource = $"Eyadty:Prescription:{id}";
+
+        try
+        {
+            await _context.Database.ExecuteSqlInterpolatedAsync($"""
+            DECLARE @result int;
+
+            EXEC @result = sys.sp_getapplock
+                @Resource = {lockResource},
+                @LockMode = 'Exclusive',
+                @LockOwner = 'Transaction',
+                @LockTimeout = 5000;
+
+            IF @result < 0
+                THROW 51000, 'Could not acquire the prescription lock.', 1;
+            """, cancellationToken);
+        }
+        catch (SqlException ex) when (ex.Number == 51000)
+        {
+            return Problem(
+                "The prescription is temporarily busy. Try again.",
+                statusCode: StatusCodes.Status503ServiceUnavailable);
+        }
+
+        var prescription = await _context.Prescriptions
+            .Include(p => p.Visit)
+            .ThenInclude(v => v.Appointment)
+            .SingleOrDefaultAsync(p =>
+                p.Id == id &&
+                p.Visit.Appointment.Doctor.UserId == userId,
+                cancellationToken);
+
+        if (prescription is null)
+        {
+            return NotFound("Prescription not found.");
+        }
+
+        if (prescription.Visit.Appointment.CancelledAt.HasValue)
+        {
+            return Conflict(
+                "Cannot update a prescription for a cancelled appointment.");
+        }
+
+        await _context.PrescriptionItems
+            .Where(item => item.PrescriptionId == id)
+            .ExecuteDeleteAsync(cancellationToken);
+
+        var items = request.Items.Select(item => new PrescriptionItem
+        {
+            PrescriptionId = prescription.Id,
+            MedicationName = item.MedicationName.Trim(),
+            Dose = item.Dose.Trim(),
+            Frequency = item.Frequency.Trim(),
+            Duration = item.Duration.Trim(),
+            Quantity = item.Quantity,
+            Unit = item.Unit?.Trim(),
+            Instructions = item.Instructions?.Trim()
+        }).ToList();
+
+        _context.PrescriptionItems.AddRange(items);
+        prescription.UpdatedAt = DateTimeOffset.UtcNow;
+
+        await _context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        return NoContent();
     }
 }
