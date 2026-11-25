@@ -10,4 +10,5 @@ public class Prescription
     public Visit Visit { get; set; } = null!;
 
     public DateTimeOffset IssuedAt { get; set; }
+    public DateTimeOffset? UpdatedAt { get; set; }
 }

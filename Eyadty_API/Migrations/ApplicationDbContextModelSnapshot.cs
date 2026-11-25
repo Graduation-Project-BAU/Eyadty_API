@@ -264,6 +264,9 @@ namespace Eyadty_API.Migrations
                     b.Property<DateTimeOffset>("IssuedAt")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
                     b.Property<int>("VisitId")
                         .HasColumnType("int");
 
