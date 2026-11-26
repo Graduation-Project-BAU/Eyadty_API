@@ -19,7 +19,11 @@ namespace Eyadty_API.Data
         public DbSet<Prescription> Prescriptions { get; set; }
         public DbSet<PrescriptionItem> PrescriptionItems { get; set; }
         public DbSet<PasswordResetChallenge> PasswordResetChallenges { get; set; }
-
+        public DbSet<EmailConfirmationChallenge> EmailConfirmationChallenges
+        {
+            get;
+            set;
+        }
 
         protected override void OnModelCreating(ModelBuilder builder)
         {
@@ -28,6 +32,11 @@ namespace Eyadty_API.Data
                 .HasOne<ApplicationUser>().WithOne()
                 .HasForeignKey<PasswordResetChallenge>(c => c.UserId)
                 .OnDelete(DeleteBehavior.Cascade);
+            builder.Entity<EmailConfirmationChallenge>()
+    .HasOne<ApplicationUser>()
+    .WithOne()
+    .HasForeignKey<EmailConfirmationChallenge>(c => c.UserId)
+    .OnDelete(DeleteBehavior.Cascade);
             builder.Entity<ApplicationUser>()
                 .Property(u => u.IsActive)
                 .HasDefaultValue(true);
