@@ -29,6 +29,9 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<PasswordResetService>();
 builder.Services.AddHttpClient<IPasswordResetEmailSender, GmailPasswordResetEmailSender>(client =>
     client.Timeout = TimeSpan.FromSeconds(15));
+
+builder.Services.AddHttpClient<IEmailConfirmationSender, GmailPasswordResetEmailSender>(client =>
+    client.Timeout = TimeSpan.FromSeconds(15));
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
