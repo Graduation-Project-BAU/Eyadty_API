@@ -1,6 +1,9 @@
 using Eyadty_API.Data;
 using Eyadty_API.Models;
 using Eyadty_API.Security;
+using Eyadty_API.Services;
+using Microsoft.AspNetCore.RateLimiting;
+using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
@@ -14,6 +17,27 @@ using System.Security.Claims;
 using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
+
+if (builder.Environment.IsDevelopment())
+{
+    builder.Configuration.AddUserSecrets("Eyadty_API");
+    // Environment variables still take precedence over local development secrets.
+    builder.Configuration.AddEnvironmentVariables();
+}
+
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddScoped<PasswordResetService>();
+builder.Services.AddHttpClient<IPasswordResetEmailSender, GmailPasswordResetEmailSender>(client =>
+    client.Timeout = TimeSpan.FromSeconds(15));
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("password-recovery", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 10, Window = TimeSpan.FromMinutes(1), QueueLimit = 0
+        }));
+});
 
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
 {
@@ -120,6 +144,8 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+
+app.UseRateLimiter();
 
 app.UseAuthentication();
 app.UseAuthorization();
