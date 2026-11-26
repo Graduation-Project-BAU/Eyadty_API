@@ -27,6 +27,7 @@ if (builder.Environment.IsDevelopment())
 
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<PasswordResetService>();
+builder.Services.AddScoped<EmailConfirmationService>();
 builder.Services.AddHttpClient<IPasswordResetEmailSender, GmailPasswordResetEmailSender>(client =>
     client.Timeout = TimeSpan.FromSeconds(15));
 
