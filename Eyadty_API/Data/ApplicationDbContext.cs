@@ -18,11 +18,16 @@ namespace Eyadty_API.Data
         public DbSet<Visit> Visits { get; set; }
         public DbSet<Prescription> Prescriptions { get; set; }
         public DbSet<PrescriptionItem> PrescriptionItems { get; set; }
+        public DbSet<PasswordResetChallenge> PasswordResetChallenges { get; set; }
 
 
         protected override void OnModelCreating(ModelBuilder builder)
         {
             base.OnModelCreating(builder);
+            builder.Entity<PasswordResetChallenge>()
+                .HasOne<ApplicationUser>().WithOne()
+                .HasForeignKey<PasswordResetChallenge>(c => c.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
             builder.Entity<ApplicationUser>()
                 .Property(u => u.IsActive)
                 .HasDefaultValue(true);
