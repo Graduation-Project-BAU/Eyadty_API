@@ -7,5 +7,5 @@ public class RequestEmailConfirmationDto
     [Required]
     [EmailAddress]
     [MaxLength(256)]
-    public string Email{ get; set; } = string.Empty;
+    public string Email { get; set; } = string.Empty;
 }

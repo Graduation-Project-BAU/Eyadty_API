@@ -34,7 +34,11 @@ namespace Eyadty_API.Controllers
         }
 
         [HttpPost("register")]
-        public async Task<IActionResult> Register([FromBody] RegisterRequestDto request)
+        public async Task<IActionResult> Register(
+            [FromBody] RegisterRequestDto request,
+            [FromServices] EmailConfirmationService emailConfirmation,
+            [FromServices] ILogger<AuthController> logger,
+            CancellationToken cancellationToken)
         {
             const string patientRole = "Patient";
             var email = request.Email.Trim();
@@ -49,45 +53,65 @@ namespace Eyadty_API.Controllers
                 return Problem("Patient role is not configured.");
             }
 
-            await using var transaction = await _context.Database.BeginTransactionAsync();
-
-            var user = new ApplicationUser
+            await using (var transaction =
+                await _context.Database.BeginTransactionAsync(cancellationToken))
             {
-                FullName = request.FullName.Trim(),
-                Email = email,
-                UserName = email
-            };
+                var user = new ApplicationUser
+                {
+                    FullName = request.FullName.Trim(),
+                    Email = email,
+                    UserName = email
+                };
 
-            var createResult = await _userManager.CreateAsync(user, request.Password);
+                var createResult = await _userManager.CreateAsync(user, request.Password);
 
-            if (!createResult.Succeeded)
-            {
-                return BadRequest(createResult.Errors);
+                if (!createResult.Succeeded)
+                {
+                    return BadRequest(createResult.Errors);
+                }
+
+                var roleResult = await _userManager.AddToRoleAsync(user, patientRole);
+
+                if (!roleResult.Succeeded)
+                {
+                    return Problem("Could not assign the Patient role.");
+                }
+
+                var patient = new Patient
+                {
+                    UserId = user.Id,
+                    DateOfBirth = request.DateOfBirth!.Value
+                };
+
+                _context.Patients.Add(patient);
+                await _context.SaveChangesAsync(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
             }
 
-            var roleResult = await _userManager.AddToRoleAsync(user, patientRole);
-
-            if (!roleResult.Succeeded)
+            try
             {
-                return Problem("Could not assign the Patient role.");
+                await emailConfirmation.RequestAsync(email, cancellationToken);
             }
-            var patient = new Patient
+            catch (Exception ex) when (
+                ex is SqlException or
+                    InvalidOperationException or
+                    HttpRequestException or
+                    OperationCanceledException)
             {
-                UserId = user.Id,
-                DateOfBirth = request.DateOfBirth!.Value
+                logger.LogError(
+                    "Registration email confirmation could not be processed ({FailureType}).",
+                    ex.GetType().Name);
+            }
 
-            };
-            _context.Patients.Add(patient);
-            await _context.SaveChangesAsync();
-
-            await transaction.CommitAsync();
-
-            return StatusCode(201, new { message = "Registration successful." });
+            return StatusCode(StatusCodes.Status201Created, new
+            {
+                message =
+                    "Registration successful. Confirm your email before signing in. " +
+                    "If no code arrives, request another confirmation code.",
+                requiresEmailConfirmation = true
+            });
         }
 
-        [HttpPost("forgot-password")]
-        [AllowAnonymous]
-        [EnableRateLimiting("password-recovery")]
         [HttpPost("request-email-confirmation")]
         [AllowAnonymous]
         [EnableRateLimiting("password-recovery")]
@@ -144,6 +168,9 @@ namespace Eyadty_API.Controllers
                     statusCode: StatusCodes.Status503ServiceUnavailable);
             }
         }
+        [HttpPost("forgot-password")]
+        [AllowAnonymous]
+        [EnableRateLimiting("password-recovery")]
         public async Task<IActionResult> ForgotPassword(
             [FromBody] ForgotPasswordRequestDto request,
             [FromServices] PasswordResetService passwordReset,
@@ -306,6 +333,15 @@ namespace Eyadty_API.Controllers
 
             // Commit failed-attempt counters and lockout timestamps as well as successful resets.
             await transaction.CommitAsync(cancellationToken);
+            if (result.IsNotAllowed)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new
+                {
+                    message = "Confirm your email before signing in.",
+                    requiresEmailConfirmation = true
+                });
+            }
+
             if (!result.Succeeded)
             {
                 return Unauthorized(new { message = "Invalid credentials or account temporarily unavailable." });

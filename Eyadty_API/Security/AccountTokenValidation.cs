@@ -14,16 +14,16 @@ internal static class AccountTokenValidation
         var database = context.HttpContext.RequestServices.GetRequiredService<ApplicationDbContext>();
         var account = await database.Users.AsNoTracking()
             .Where(u => u.Id == userId)
-            .Select(u => new { u.IsActive, u.TokenVersion })
+            .Select(u => new { u.IsActive, u.EmailConfirmed, u.TokenVersion })
             .SingleOrDefaultAsync(context.HttpContext.RequestAborted);
 
         // Tokens issued before account activation was introduced belong to version zero.
         var versionClaim = context.Principal?.FindFirstValue("token_version") ?? "0";
-        if (account is null || !account.IsActive ||
+        if (account is null || !account.IsActive || !account.EmailConfirmed ||
             !int.TryParse(versionClaim, NumberStyles.None, CultureInfo.InvariantCulture, out var version) ||
             version != account.TokenVersion)
         {
-            context.Fail("The account is inactive or the token has been revoked.");
+            context.Fail("The account is unavailable or the token is no longer valid.");
         }
     }
 }
