@@ -88,6 +88,62 @@ namespace Eyadty_API.Controllers
         [HttpPost("forgot-password")]
         [AllowAnonymous]
         [EnableRateLimiting("password-recovery")]
+        [HttpPost("request-email-confirmation")]
+        [AllowAnonymous]
+        [EnableRateLimiting("password-recovery")]
+        public async Task<IActionResult> RequestEmailConfirmation(
+    [FromBody] RequestEmailConfirmationDto request,
+    [FromServices] EmailConfirmationService emailConfirmation,
+    CancellationToken cancellationToken)
+        {
+            try
+            {
+                await emailConfirmation.RequestAsync(
+                    request.Email,
+                    cancellationToken);
+            }
+            catch (SqlException ex) when (ex.Number == 51000)
+            {
+                // Keep the response consistent without exposing account activity.
+            }
+
+            return Ok(new
+            {
+                message =
+                    "If the account is eligible, a confirmation code will be sent. " +
+                    "Please wait 30 seconds before requesting another code."
+            });
+        }
+
+        [HttpPost("confirm-email")]
+        [AllowAnonymous]
+        [EnableRateLimiting("password-recovery")]
+        public async Task<IActionResult> ConfirmEmail(
+            [FromBody] ConfirmEmailRequestDto request,
+            [FromServices] EmailConfirmationService emailConfirmation,
+            CancellationToken cancellationToken)
+        {
+            try
+            {
+                var result = await emailConfirmation.ConfirmAsync(
+                    request.Email,
+                    request.Code,
+                    cancellationToken);
+
+                if (!result.Succeeded)
+                {
+                    return BadRequest(result.Errors);
+                }
+
+                return NoContent();
+            }
+            catch (SqlException ex) when (ex.Number == 51000)
+            {
+                return Problem(
+                    "Email confirmation is temporarily busy. Try again.",
+                    statusCode: StatusCodes.Status503ServiceUnavailable);
+            }
+        }
         public async Task<IActionResult> ForgotPassword(
             [FromBody] ForgotPasswordRequestDto request,
             [FromServices] PasswordResetService passwordReset,
