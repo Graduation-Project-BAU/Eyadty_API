@@ -1,6 +1,8 @@
 ﻿using Eyadty_API.Data;
 using Eyadty_API.DTOs.Auth;
 using Eyadty_API.Models;
+using Eyadty_API.Services;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -81,6 +83,25 @@ namespace Eyadty_API.Controllers
             await transaction.CommitAsync();
 
             return StatusCode(201, new { message = "Registration successful." });
+        }
+
+        [HttpPost("forgot-password")]
+        [AllowAnonymous]
+        [EnableRateLimiting("password-recovery")]
+        public async Task<IActionResult> ForgotPassword(
+            [FromBody] ForgotPasswordRequestDto request,
+            [FromServices] PasswordResetService passwordReset,
+            CancellationToken cancellationToken)
+        {
+            try
+            {
+                await passwordReset.RequestAsync(request.Email, cancellationToken);
+            }
+            catch (SqlException ex) when (ex.Number == 51000)
+            {
+                // Match the normal response instead of disclosing account activity.
+            }
+            return Ok(new { message = "If the account is eligible, a verification code will be sent. Please wait before requesting another code." });
         }
 
         [HttpPost("change-password")]
