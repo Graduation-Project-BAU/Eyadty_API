@@ -11,4 +11,6 @@ public class DoctorPatientVisitResponseDto
     public string PatientInstructions { get; set; } = string.Empty;
     public string PrivateNotes { get; set; } = string.Empty;
     public DateTimeOffset? UpdatedAt { get; set; }
+    public int DepartmentId { get; set; }
+    public string DepartmentName { get; set; } = string.Empty;
 }

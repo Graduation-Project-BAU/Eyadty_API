@@ -11,4 +11,6 @@ public class PrescriptionResponseDto
     public DateTimeOffset IssuedAt { get; set; }
     public DateTimeOffset? UpdatedAt { get; set; }
     public List<PrescriptionItemResponseDto> Items { get; set; } = new();
+    public int DepartmentId { get; set; }
+    public string DepartmentName { get; set; } = string.Empty;
 }

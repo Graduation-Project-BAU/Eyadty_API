@@ -48,6 +48,8 @@ public class PrescriptionsController : ControllerBase
                 DoctorName = p.Visit.Appointment.Doctor.User.FullName,
                 IssuedAt = p.IssuedAt,
                 UpdatedAt = p.UpdatedAt,
+                DepartmentId = p.Visit.Appointment.DepartmentId,
+                DepartmentName = p.Visit.Appointment.Department.Name,
                 Items = p.Items.OrderBy(item => item.Id)
                     .Select(item => new PrescriptionItemResponseDto
                     {
@@ -74,8 +76,8 @@ public class PrescriptionsController : ControllerBase
     [HttpPost]
     [Authorize(Roles = "Doctor")]
     public async Task<ActionResult<PrescriptionResponseDto>> CreatePrescription(
-    [FromBody] CreatePrescriptionDto request,
-    CancellationToken cancellationToken)
+     [FromBody] CreatePrescriptionDto request,
+     CancellationToken cancellationToken)
     {
         var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
 
@@ -88,20 +90,24 @@ public class PrescriptionsController : ControllerBase
             request.Items.Count == 0 ||
             request.Items.Any(item => item is null))
         {
-            return BadRequest("At least one valid medication item is required.");
+            return BadRequest(
+                "At least one valid medication item is required.");
         }
 
         foreach (var item in request.Items)
         {
-            if (item.Quantity.HasValue != !string.IsNullOrWhiteSpace(item.Unit))
+            if (item.Quantity.HasValue !=
+                !string.IsNullOrWhiteSpace(item.Unit))
             {
-                return BadRequest("Quantity and unit must be provided together.");
+                return BadRequest(
+                    "Quantity and unit must be provided together.");
             }
 
             if (item.Quantity.HasValue &&
                 decimal.Round(item.Quantity.Value, 2) != item.Quantity.Value)
             {
-                return BadRequest("Quantity supports up to two decimal places.");
+                return BadRequest(
+                    "Quantity supports up to two decimal places.");
             }
         }
 
@@ -115,7 +121,9 @@ public class PrescriptionsController : ControllerBase
                 v.Id,
                 v.Appointment.CancelledAt,
                 v.Appointment.DoctorId,
-                DoctorName = v.Appointment.Doctor.User.FullName
+                DoctorName = v.Appointment.Doctor.User.FullName,
+                DepartmentId = v.Appointment.DepartmentId,
+                DepartmentName = v.Appointment.Department.Name
             })
             .SingleOrDefaultAsync(cancellationToken);
 
@@ -126,7 +134,8 @@ public class PrescriptionsController : ControllerBase
 
         if (visit.CancelledAt.HasValue)
         {
-            return Conflict("Cannot prescribe for a cancelled appointment.");
+            return Conflict(
+                "Cannot prescribe for a cancelled appointment.");
         }
 
         var prescriptionExists = await _context.Prescriptions
@@ -134,7 +143,8 @@ public class PrescriptionsController : ControllerBase
 
         if (prescriptionExists)
         {
-            return Conflict("A prescription already exists for this visit.");
+            return Conflict(
+                "A prescription already exists for this visit.");
         }
 
         var prescription = new Prescription
@@ -163,16 +173,20 @@ public class PrescriptionsController : ControllerBase
             when (ex.InnerException is SqlException sqlException &&
                   sqlException.Number is 2601 or 2627)
         {
-            return Conflict("A prescription already exists for this visit.");
+            return Conflict(
+                "A prescription already exists for this visit.");
         }
 
-        return StatusCode(StatusCodes.Status201Created,
+        return StatusCode(
+            StatusCodes.Status201Created,
             new PrescriptionResponseDto
             {
                 Id = prescription.Id,
                 VisitId = prescription.VisitId,
                 DoctorId = visit.DoctorId,
                 DoctorName = visit.DoctorName,
+                DepartmentId = visit.DepartmentId,
+                DepartmentName = visit.DepartmentName,
                 IssuedAt = prescription.IssuedAt,
                 UpdatedAt = prescription.UpdatedAt,
                 Items = prescription.Items.Select(item =>

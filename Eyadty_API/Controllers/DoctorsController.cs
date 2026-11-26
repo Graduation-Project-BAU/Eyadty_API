@@ -109,6 +109,8 @@ namespace Eyadty_API.Controllers
                     PatientInstructions = v.PatientInstructions,
                     PrivateNotes = v.PrivateNotes,
                     UpdatedAt = v.UpdatedAt,
+                    DepartmentId = v.Appointment.DepartmentId,
+                    DepartmentName = v.Appointment.Department.Name,
                 })
                 .ToListAsync(cancellationToken);
 
@@ -150,6 +152,8 @@ namespace Eyadty_API.Controllers
                     DoctorName = p.Visit.Appointment.Doctor.User.FullName,
                     IssuedAt = p.IssuedAt,
                     UpdatedAt = p.UpdatedAt,
+                    DepartmentId = p.Visit.Appointment.DepartmentId,
+                    DepartmentName = p.Visit.Appointment.Department.Name,
                     Items = p.Items.OrderBy(item => item.Id)
                         .Select(item => new PrescriptionItemResponseDto
                         {
