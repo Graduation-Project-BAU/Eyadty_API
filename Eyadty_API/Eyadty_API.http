@@ -4,3 +4,39 @@ GET {{Eyadty_API_HostAddress}}/weatherforecast/
 Accept: application/json
 
 ###
+
+# Local secrets are configured in the Eyadty_API .NET User Secrets store.
+# On Render set these environment variables (actual values must never enter Git):
+# Gmail__ClientId, Gmail__ClientSecret, Gmail__RefreshToken, Gmail__SenderEmail
+# PasswordReset__HashKey: a separate, stable random secret of at least 32 bytes.
+# Keep the hash key stable across deployments; rotating it invalidates outstanding codes.
+# Apply EF migrations to the persistent SQL Server database before starting the app.
+# Gmail uses HTTPS, not SMTP. No Google login is required for patients.
+# The per-IP recovery limit uses the direct peer address. Configure trusted proxy
+# forwarding for the hosting provider before scaling behind a reverse proxy.
+
+@RecoveryEmail = patient@example.com
+@RecoveryCode = 000000
+@RecoveryPassword = ReplaceWithYourNewPassword!123
+
+### Request a code (same 200 body for unknown, inactive, throttled, or eligible accounts)
+# Codes last 10 minutes. Wait 60 seconds between emails; maximum 5 emails/account/hour.
+# Both endpoints share a 10 requests/IP/minute limit (429 when exceeded).
+POST {{Eyadty_API_HostAddress}}/api/auth/forgot-password
+Content-Type: application/json
+
+{
+  "email": "{{RecoveryEmail}}"
+}
+
+### Reset the password (204 success, 400 invalid/expired/used code or weak password)
+# Five incorrect code attempts invalidate that challenge. New requests replace old codes.
+# On success, sign in again: existing JWTs and this code no longer work.
+POST {{Eyadty_API_HostAddress}}/api/auth/reset-password
+Content-Type: application/json
+
+{
+  "email": "{{RecoveryEmail}}",
+  "code": "{{RecoveryCode}}",
+  "newPassword": "{{RecoveryPassword}}"
+}
