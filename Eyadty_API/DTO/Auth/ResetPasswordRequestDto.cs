@@ -10,9 +10,11 @@ namespace Eyadty_API.DTOs.Auth
         public string Email { get; set; } = string.Empty;
 
         [Required]
-        public string Token { get; set; } = string.Empty;
+        [RegularExpression("^[0-9]{6}$", ErrorMessage = "Code must contain exactly six digits.")]
+        public string Code { get; set; } = string.Empty;
 
         [Required]
+        [MaxLength(128)]
         public string NewPassword { get; set; } = string.Empty;
     }
 }
