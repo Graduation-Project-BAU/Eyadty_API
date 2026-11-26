@@ -83,6 +83,7 @@ public class AppointmentsController(ApplicationDbContext context) : ControllerBa
      .Where(d => d.Id == request.DoctorId)
      .Select(d => new
      {
+         d.DepartmentId,
          d.AppointmentDurationMinutes,
          DoctorBookingEnabled = d.IsBookingEnabled,
          DoctorAccountActive = d.User.IsActive,
@@ -154,6 +155,7 @@ public class AppointmentsController(ApplicationDbContext context) : ControllerBa
         {
             DoctorId = request.DoctorId,
             PatientId = patientId.Value,
+            DepartmentId = doctor.DepartmentId,
             StartsAt = startsAt,
             EndsAt = endsAt
         };

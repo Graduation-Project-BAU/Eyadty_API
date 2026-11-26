@@ -84,6 +84,11 @@ namespace Eyadty_API.Data
                     .WithMany()
                     .HasForeignKey(a => a.DoctorId)
                     .OnDelete(DeleteBehavior.Restrict);
+                appointment.HasOne(a => a.Department)
+    .WithMany()
+    .HasForeignKey(a => a.DepartmentId)
+    .IsRequired()
+    .OnDelete(DeleteBehavior.Restrict);
 
                 appointment.HasIndex(a => new { a.DoctorId, a.StartsAt });
 

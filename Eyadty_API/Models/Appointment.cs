@@ -13,4 +13,6 @@ public class Appointment
     public DateTimeOffset StartsAt { get; set; }
     public DateTimeOffset EndsAt { get; set; }
     public DateTimeOffset? CancelledAt { get; set; }
+    public int DepartmentId { get; set; }
+    public Department Department { get; set; } = null!;
 }
