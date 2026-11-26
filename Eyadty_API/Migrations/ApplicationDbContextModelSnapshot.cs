@@ -230,6 +230,37 @@ namespace Eyadty_API.Migrations
                     b.ToTable("DoctorWorkingHours");
                 });
 
+            modelBuilder.Entity("Eyadty_API.Models.PasswordResetChallenge", b =>
+                {
+                    b.Property<string>("UserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("CodeHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("FailedAttempts")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SendCount")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("SendWindowStartedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("SentAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("PasswordResetChallenges");
+                });
+
             modelBuilder.Entity("Eyadty_API.Models.Patient", b =>
                 {
                     b.Property<int>("Id")
@@ -558,6 +589,15 @@ namespace Eyadty_API.Migrations
                         .IsRequired();
 
                     b.Navigation("Doctor");
+                });
+
+            modelBuilder.Entity("Eyadty_API.Models.PasswordResetChallenge", b =>
+                {
+                    b.HasOne("Eyadty_API.Models.ApplicationUser", null)
+                        .WithOne()
+                        .HasForeignKey("Eyadty_API.Models.PasswordResetChallenge", "UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Eyadty_API.Models.Patient", b =>
