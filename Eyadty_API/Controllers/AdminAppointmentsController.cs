@@ -160,7 +160,7 @@ public class AdminAppointmentsController(ApplicationDbContext context) : Control
             PatientName = a.Patient.User.FullName,
             DoctorId = a.DoctorId,
             DoctorName = a.Doctor.User.FullName,
-            DepartmentName = a.Doctor.Department.Name,
+            DepartmentName = a.Department.Name,
             StartsAt = a.StartsAt,
             EndsAt = a.EndsAt,
             CancelledAt = a.CancelledAt,

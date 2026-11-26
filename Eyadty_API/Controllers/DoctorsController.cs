@@ -445,8 +445,8 @@ namespace Eyadty_API.Controllers
         [HttpPut("{id:int}")]
         [Authorize(Roles = "Admin")]
         public async Task<IActionResult> UpdateDoctor(
-     int id,
-     [FromBody] UpdateDoctorDto updateDoctorDto)
+      int id,
+      [FromBody] UpdateDoctorDto updateDoctorDto)
         {
             await using var transaction =
                 await _context.Database.BeginTransactionAsync();
@@ -494,7 +494,10 @@ namespace Eyadty_API.Controllers
                 doctor.AppointmentDurationMinutes !=
                 updateDoctorDto.AppointmentDurationMinutes;
 
-            if (durationChanged)
+            var departmentChanged =
+                doctor.DepartmentId != updateDoctorDto.DepartmentId;
+
+            if (durationChanged || departmentChanged)
             {
                 var now = DateTimeOffset.UtcNow;
 
@@ -507,7 +510,8 @@ namespace Eyadty_API.Controllers
                 if (hasFutureAppointments)
                 {
                     return Conflict(
-                        "Appointment duration cannot be changed while the doctor has future appointments.");
+                        "The department or appointment duration cannot be changed " +
+                        "while the doctor has future appointments.");
                 }
             }
 
@@ -528,11 +532,14 @@ namespace Eyadty_API.Controllers
             }
 
             doctor.Specialty = updateDoctorDto.Specialty.Trim();
+
             doctor.Bio = string.IsNullOrWhiteSpace(updateDoctorDto.Bio)
-    ? null
-    : updateDoctorDto.Bio.Trim();
+                ? null
+                : updateDoctorDto.Bio.Trim();
+
             doctor.AppointmentDurationMinutes =
                 updateDoctorDto.AppointmentDurationMinutes;
+
             doctor.DepartmentId = updateDoctorDto.DepartmentId;
 
             await _context.SaveChangesAsync();

@@ -199,7 +199,7 @@ public class PatientsController(
                 DoctorId = v.Appointment.DoctorId,
                 DoctorName = v.Appointment.Doctor.User.FullName,
                 Specialty = v.Appointment.Doctor.Specialty,
-                DepartmentName = v.Appointment.Doctor.Department.Name,
+                DepartmentName = v.Appointment.Department.Name,
                 StartedAt = v.StartedAt,
                 CompletedAt = v.CompletedAt,
                 Complaint = v.Complaint,
