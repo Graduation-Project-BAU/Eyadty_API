@@ -268,6 +268,7 @@ namespace Eyadty_API.Controllers
                 .Select(d => new DoctorProfileResponseDto
                 {
                     Id = d.Id,
+                    Bio = d.Bio,
                     FullName = d.User.FullName,
                     Email = d.User.Email,
                     PhoneNumber = d.User.PhoneNumber,
@@ -297,6 +298,7 @@ namespace Eyadty_API.Controllers
                 .Select(d => new DoctorResponseDto
                 {
                     Id = d.Id,
+                    Bio = d.Bio,
                     FullName = d.User.FullName,
                     Specialty = d.Specialty,
                     AppointmentDurationMinutes = d.AppointmentDurationMinutes,
@@ -320,6 +322,7 @@ namespace Eyadty_API.Controllers
                 {
                     Id = d.Id,
                     FullName = d.User.FullName,
+                    Bio = d.Bio,
                     Specialty = d.Specialty,
                     AppointmentDurationMinutes = d.AppointmentDurationMinutes,
                     DepartmentId = d.DepartmentId,
@@ -396,8 +399,11 @@ namespace Eyadty_API.Controllers
             {
                 UserId = user.Id,
                 Specialty = createDoctorDto.Specialty.Trim(),
+                Bio = string.IsNullOrWhiteSpace(createDoctorDto.Bio)
+          ? null
+          : createDoctorDto.Bio.Trim(),
                 AppointmentDurationMinutes =
-                    createDoctorDto.AppointmentDurationMinutes,
+          createDoctorDto.AppointmentDurationMinutes,
                 DepartmentId = createDoctorDto.DepartmentId
             };
 
@@ -419,6 +425,8 @@ namespace Eyadty_API.Controllers
                 Id = doctor.Id,
                 FullName = user.FullName,
                 Specialty = doctor.Specialty,
+
+                Bio = doctor.Bio,
                 AppointmentDurationMinutes =
                     doctor.AppointmentDurationMinutes,
                 DepartmentId = doctor.DepartmentId,
@@ -520,6 +528,9 @@ namespace Eyadty_API.Controllers
             }
 
             doctor.Specialty = updateDoctorDto.Specialty.Trim();
+            doctor.Bio = string.IsNullOrWhiteSpace(updateDoctorDto.Bio)
+    ? null
+    : updateDoctorDto.Bio.Trim();
             doctor.AppointmentDurationMinutes =
                 updateDoctorDto.AppointmentDurationMinutes;
             doctor.DepartmentId = updateDoctorDto.DepartmentId;

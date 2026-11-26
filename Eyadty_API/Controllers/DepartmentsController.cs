@@ -71,6 +71,7 @@ namespace Eyadty_API.Controllers
                     Id = d.Id,
                     FullName = d.User.FullName,
                     Specialty = d.Specialty,
+                    Bio = d.Bio,
                     AppointmentDurationMinutes = d.AppointmentDurationMinutes,
                     DepartmentId = d.DepartmentId,
                     DepartmentName = d.Department.Name,

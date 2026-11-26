@@ -14,5 +14,6 @@
         public bool IsBookingEnabled { get; set; }
         public bool DepartmentBookingEnabled { get; set; }
         public bool IsActive { get; set; }
+        public string? Bio { get; set; }
     }
 }

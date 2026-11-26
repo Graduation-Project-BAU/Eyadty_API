@@ -12,4 +12,5 @@ public class DoctorProfileResponseDto
     public int AppointmentDurationMinutes { get; set; }
     public bool IsBookingEnabled { get; set; }
     public bool DepartmentBookingEnabled { get; set; }
+    public string? Bio { get; set; }
 }

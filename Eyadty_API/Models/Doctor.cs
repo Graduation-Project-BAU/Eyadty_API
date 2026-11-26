@@ -21,5 +21,7 @@ namespace Eyadty_API.Models
         public Department Department { get; set; } = null!;
 
         public bool IsBookingEnabled { get; set; } = false;
+        [MaxLength(1000)]
+        public string? Bio { get; set; }
     }
 }

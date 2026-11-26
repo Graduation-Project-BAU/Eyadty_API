@@ -15,5 +15,7 @@ namespace Eyadty_API.DTO.Doctors
 
         [Range(1, int.MaxValue)]
         public int DepartmentId { get; set; }
+        [MaxLength(1000)]
+        public string? Bio { get; set; }
     }
 }
