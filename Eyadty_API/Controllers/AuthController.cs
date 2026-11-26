@@ -104,6 +104,26 @@ namespace Eyadty_API.Controllers
             return Ok(new { message = "If the account is eligible, a verification code will be sent. Please wait before requesting another code." });
         }
 
+        [HttpPost("reset-password")]
+        [AllowAnonymous]
+        [EnableRateLimiting("password-recovery")]
+        public async Task<IActionResult> ResetPassword(
+            [FromBody] ResetPasswordRequestDto request,
+            [FromServices] PasswordResetService passwordReset,
+            CancellationToken cancellationToken)
+        {
+            try
+            {
+                var result = await passwordReset.ResetAsync(
+                    request.Email, request.Code, request.NewPassword, cancellationToken);
+                return result.Succeeded ? NoContent() : BadRequest(result.Errors);
+            }
+            catch (SqlException ex) when (ex.Number == 51000)
+            {
+                return Problem("Password recovery is busy. Try again.", statusCode: 503);
+            }
+        }
+
         [HttpPost("change-password")]
         [Authorize]
         public async Task<IActionResult> ChangePassword(
