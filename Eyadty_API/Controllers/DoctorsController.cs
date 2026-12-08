@@ -703,6 +703,22 @@ namespace Eyadty_API.Controllers
 
             return NoContent();
         }
+        [HttpGet("{id:int}/working-hours")]
+        public async Task<IActionResult> GetWorkingHours(int id, CancellationToken cancellationToken)
+        {
+            if (!await _context.Doctors.AnyAsync(d => d.Id == id, cancellationToken))
+            {
+                return NotFound("Doctor not found.");
+            }
+
+            var hours = await _context.DoctorWorkingHours.AsNoTracking()
+                .Where(h => h.DoctorId == id)
+                .OrderBy(h => h.DayOfWeek).ThenBy(h => h.StartTime)
+                .Select(h => new { h.DayOfWeek, h.StartTime, h.EndTime })
+                .ToListAsync(cancellationToken);
+            return Ok(hours);
+        }
+
         [HttpGet("{id:int}/availability")]
         public async Task<ActionResult<List<DoctorAvailabilitySlotDto>>> GetAvailability(  int id, [FromQuery, Required] DateOnly? date)
         {
