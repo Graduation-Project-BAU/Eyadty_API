@@ -10,7 +10,6 @@ using Eyadty_API.DTOs.Visits;
 using Eyadty_API.DTOs.Prescriptions;
 namespace Eyadty_API.Controllers;
 
-using Microsoft.Data.SqlClient;
 [ApiController]
 [Route("api/[controller]")]
 [Authorize(Roles = "Patient")]
@@ -259,8 +258,7 @@ public class PatientsController(
             await context.SaveChangesAsync(cancellationToken);
         }
         catch (DbUpdateException ex)
-            when (ex.InnerException is SqlException sqlException &&
-                  sqlException.Number is 2601 or 2627)
+            when (DatabaseErrors.IsUniqueViolation(ex))
         {
             return Conflict("Patient profile already exists.");
         }

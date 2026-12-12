@@ -18,6 +18,17 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Tokens;
 
+if (args.Contains("--postgres"))
+{
+    await PostgresChecks.RunAsync();
+    return;
+}
+if (args.Contains("--providers"))
+{
+    await DeploymentConfigurationChecks.RunAsync();
+    return;
+}
+
 // These checks use an isolated HTTP server and a synthetic account store: no SQL, email, or real accounts.
 const string secret = "Regression-only-signing-key-not-for-production-12345678901234567890";
 const string sensitive = "PRIVATE SQL connection details and StackTrace must not reach the browser";

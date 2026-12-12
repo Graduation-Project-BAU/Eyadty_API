@@ -15,12 +15,7 @@ internal static class IdentityBootstrap
         var roles = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>();
 
         await using var transaction = await database.Database.BeginTransactionAsync();
-        await database.Database.ExecuteSqlRawAsync("""
-            DECLARE @result int;
-            EXEC @result = sys.sp_getapplock @Resource = 'Eyadty:IdentityBootstrap',
-                @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 15000;
-            IF @result < 0 THROW 51000, 'Identity initialization is busy.', 1;
-            """);
+        await DatabaseLock.AcquireAsync(database, "Eyadty:IdentityBootstrap", default, 15000);
 
         foreach (var role in new[] { "Admin", "Doctor", "Patient" })
         {
@@ -53,6 +48,8 @@ internal static class IdentityBootstrap
             {
                 UserName = email,
                 Email = email,
+                EmailConfirmed = true,
+                IsActive = true,
                 FullName = configuration["BootstrapAdmin:FullName"]?.Trim() ?? "Administrator"
             };
             EnsureSucceeded(await users.CreateAsync(admin, password));

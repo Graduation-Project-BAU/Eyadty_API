@@ -1,9 +1,8 @@
-﻿using Eyadty_API.Data;
+using Eyadty_API.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Eyadty_API.DTOs.Visits;
 using Eyadty_API.Models;
-using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
 
@@ -79,8 +78,7 @@ public class VisitsController : ControllerBase
             await _context.SaveChangesAsync(cancellationToken);
         }
         catch (DbUpdateException ex)
-            when (ex.InnerException is SqlException sqlException &&
-                  sqlException.Number is 2601 or 2627)
+            when (DatabaseErrors.IsUniqueViolation(ex))
         {
             return Conflict("A visit already exists for this appointment.");
         }

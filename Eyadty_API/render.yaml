@@ -1,0 +1,39 @@
+services:
+  - type: web
+    name: eyadty-api
+    runtime: docker
+    plan: free
+    branch: master
+    rootDir: Eyadty_API
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health/ready
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: Database__Provider
+        value: PostgreSql
+      - key: Database__MigrateOnStartup
+        value: "true"
+      - key: ConnectionStrings__PostgreSql
+        sync: false
+      - key: ConnectionStrings__Migrations
+        sync: false
+      - key: Cors__AllowedOrigins__0
+        sync: false
+      - key: ApiSettings__SigningKey
+        generateValue: true
+      - key: PasswordReset__HashKey
+        generateValue: true
+      - key: Gmail__SenderEmail
+        sync: false
+      - key: Gmail__ClientId
+        sync: false
+      - key: Gmail__ClientSecret
+        sync: false
+      - key: Gmail__RefreshToken
+        sync: false
+      - key: BootstrapAdmin__Email
+        sync: false
+      - key: BootstrapAdmin__Password
+        sync: false

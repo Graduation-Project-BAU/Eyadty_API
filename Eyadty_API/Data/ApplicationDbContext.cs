@@ -28,6 +28,8 @@ namespace Eyadty_API.Data
         protected override void OnModelCreating(ModelBuilder builder)
         {
             base.OnModelCreating(builder);
+            string Check(string sql) => Database.IsNpgsql()
+                ? System.Text.RegularExpressions.Regex.Replace(sql, @"\[([^\]]+)\]", "\"$1\"") : sql;
             builder.Entity<PasswordResetChallenge>()
                 .HasOne<ApplicationUser>().WithOne()
                 .HasForeignKey<PasswordResetChallenge>(c => c.UserId)
@@ -66,7 +68,7 @@ namespace Eyadty_API.Data
                 {
                     table.HasCheckConstraint(
                         "CK_Doctors_AppointmentDurationMinutes_Positive",
-                        "[AppointmentDurationMinutes] > 0");
+                        Check("[AppointmentDurationMinutes] > 0"));
                 });
             });
             builder.Entity<Department>(department =>
@@ -104,7 +106,7 @@ namespace Eyadty_API.Data
                 appointment.ToTable(table =>
                     table.HasCheckConstraint(
                         "CK_Appointments_TimeRange",
-                        "[EndsAt] > [StartsAt]"));
+                        Check("[EndsAt] > [StartsAt]")));
             });
             builder.Entity<Visit>(visit =>
             {
@@ -118,7 +120,7 @@ namespace Eyadty_API.Data
                 {
                     table.HasCheckConstraint(
                         "CK_Visits_CompletionTime",
-                        "[CompletedAt] IS NULL OR [CompletedAt] >= [StartedAt]");
+                        Check("[CompletedAt] IS NULL OR [CompletedAt] >= [StartedAt]"));
                 });
             });
             builder.Entity<Prescription>(prescription =>
@@ -145,7 +147,7 @@ namespace Eyadty_API.Data
                 {
                     table.HasCheckConstraint(
                         "CK_PrescriptionItems_Quantity",
-                        "[Quantity] IS NULL OR [Quantity] > 0");
+                        Check("[Quantity] IS NULL OR [Quantity] > 0"));
                 });
             });
         }

@@ -213,18 +213,7 @@ public sealed class EmailConfirmationService(
     {
         var resource = $"Eyadty:Login:{userId}";
 
-        return database.Database.ExecuteSqlInterpolatedAsync($"""
-            DECLARE @result int;
-
-            EXEC @result = sys.sp_getapplock
-                @Resource = {resource},
-                @LockMode = 'Exclusive',
-                @LockOwner = 'Transaction',
-                @LockTimeout = 15000;
-
-            IF @result < 0
-                THROW 51000, 'Email confirmation is busy.', 1;
-            """, cancellationToken);
+        return DatabaseLock.AcquireAsync(database, resource, cancellationToken);
     }
 
     private string HashCode(

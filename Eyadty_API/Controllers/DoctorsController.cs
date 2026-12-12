@@ -6,7 +6,6 @@ using Eyadty_API.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using System.ComponentModel.DataAnnotations;
 
@@ -459,20 +458,9 @@ namespace Eyadty_API.Controllers
 
             try
             {
-                await _context.Database.ExecuteSqlInterpolatedAsync($"""
-            DECLARE @result int;
-
-            EXEC @result = sys.sp_getapplock
-                @Resource = {lockResource},
-                @LockMode = 'Exclusive',
-                @LockOwner = 'Transaction',
-                @LockTimeout = 5000;
-
-            IF @result < 0
-                THROW 51000, 'Could not acquire the doctor booking lock.', 1;
-            """);
+                await DatabaseLock.AcquireAsync(_context, lockResource, default, 5000);
             }
-            catch (SqlException ex) when (ex.Number == 51000)
+            catch (Exception ex) when (DatabaseErrors.IsBusy(ex))
             {
                 return Problem(
                     "The doctor's booking settings are temporarily busy. Try again.",
@@ -641,20 +629,9 @@ namespace Eyadty_API.Controllers
 
             try
             {
-                await _context.Database.ExecuteSqlInterpolatedAsync($"""
-            DECLARE @result int;
-
-            EXEC @result = sys.sp_getapplock
-                @Resource = {lockResource},
-                @LockMode = 'Exclusive',
-                @LockOwner = 'Transaction',
-                @LockTimeout = 5000;
-
-            IF @result < 0
-                THROW 51000, 'Could not acquire the doctor booking lock.', 1;
-            """);
+                await DatabaseLock.AcquireAsync(_context, lockResource, default, 5000);
             }
-            catch (SqlException ex) when (ex.Number == 51000)
+            catch (Exception ex) when (DatabaseErrors.IsBusy(ex))
             {
                 return Problem(
                     "The doctor's schedule is temporarily busy. Try again.",

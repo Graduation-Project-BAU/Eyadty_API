@@ -1,9 +1,8 @@
-﻿using Eyadty_API.Data;
+using Eyadty_API.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Eyadty_API.DTOs.Prescriptions;
 using Eyadty_API.Models;
-using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
 
@@ -170,8 +169,7 @@ public class PrescriptionsController : ControllerBase
             await _context.SaveChangesAsync(cancellationToken);
         }
         catch (DbUpdateException ex)
-            when (ex.InnerException is SqlException sqlException &&
-                  sqlException.Number is 2601 or 2627)
+            when (DatabaseErrors.IsUniqueViolation(ex))
         {
             return Conflict(
                 "A prescription already exists for this visit.");
@@ -249,20 +247,9 @@ public class PrescriptionsController : ControllerBase
 
         try
         {
-            await _context.Database.ExecuteSqlInterpolatedAsync($"""
-            DECLARE @result int;
-
-            EXEC @result = sys.sp_getapplock
-                @Resource = {lockResource},
-                @LockMode = 'Exclusive',
-                @LockOwner = 'Transaction',
-                @LockTimeout = 5000;
-
-            IF @result < 0
-                THROW 51000, 'Could not acquire the prescription lock.', 1;
-            """, cancellationToken);
+            await DatabaseLock.AcquireAsync(_context, lockResource, cancellationToken, 5000);
         }
-        catch (SqlException ex) when (ex.Number == 51000)
+        catch (Exception ex) when (DatabaseErrors.IsBusy(ex))
         {
             return Problem(
                 "The prescription is temporarily busy. Try again.",

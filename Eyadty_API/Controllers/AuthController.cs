@@ -1,4 +1,4 @@
-﻿using Eyadty_API.Data;
+using Eyadty_API.Data;
 using Eyadty_API.DTOs.Auth;
 using Eyadty_API.Models;
 using Eyadty_API.Services;
@@ -6,7 +6,6 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using System.IdentityModel.Tokens.Jwt;
@@ -93,7 +92,7 @@ namespace Eyadty_API.Controllers
                 await emailConfirmation.RequestAsync(email, cancellationToken);
             }
             catch (Exception ex) when (
-                ex is SqlException or
+                ex is System.Data.Common.DbException or DatabaseBusyException or
                     InvalidOperationException or
                     HttpRequestException or
                     OperationCanceledException)
@@ -126,7 +125,7 @@ namespace Eyadty_API.Controllers
                     request.Email,
                     cancellationToken);
             }
-            catch (SqlException ex) when (ex.Number == 51000)
+            catch (Exception ex) when (DatabaseErrors.IsBusy(ex))
             {
                 // Keep the response consistent without exposing account activity.
             }
@@ -161,7 +160,7 @@ namespace Eyadty_API.Controllers
 
                 return NoContent();
             }
-            catch (SqlException ex) when (ex.Number == 51000)
+            catch (Exception ex) when (DatabaseErrors.IsBusy(ex))
             {
                 return Problem(
                     "Email confirmation is temporarily busy. Try again.",
@@ -180,7 +179,7 @@ namespace Eyadty_API.Controllers
             {
                 await passwordReset.RequestAsync(request.Email, cancellationToken);
             }
-            catch (SqlException ex) when (ex.Number == 51000)
+            catch (Exception ex) when (DatabaseErrors.IsBusy(ex))
             {
                 // Match the normal response instead of disclosing account activity.
             }
@@ -201,7 +200,7 @@ namespace Eyadty_API.Controllers
                     request.Email, request.Code, request.NewPassword, cancellationToken);
                 return result.Succeeded ? NoContent() : BadRequest(result.Errors);
             }
-            catch (SqlException ex) when (ex.Number == 51000)
+            catch (Exception ex) when (DatabaseErrors.IsBusy(ex))
             {
                 return Problem("Password recovery is busy. Try again.", statusCode: 503);
             }
@@ -310,14 +309,9 @@ namespace Eyadty_API.Controllers
             try
             {
                 // Serialize attempts so concurrent failures cannot lose increments to the Identity counter.
-                await _context.Database.ExecuteSqlInterpolatedAsync($"""
-                    DECLARE @result int;
-                    EXEC @result = sys.sp_getapplock @Resource = {lockResource},
-                        @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 15000;
-                    IF @result < 0 THROW 51000, 'Login attempts are busy.', 1;
-                    """, cancellationToken);
+                await DatabaseLock.AcquireAsync(_context, lockResource, cancellationToken, 15000);
             }
-            catch (SqlException ex) when (ex.Number == 51000)
+            catch (Exception ex) when (DatabaseErrors.IsBusy(ex))
             {
                 return Problem("Login is temporarily busy. Try again.", statusCode: 503);
             }

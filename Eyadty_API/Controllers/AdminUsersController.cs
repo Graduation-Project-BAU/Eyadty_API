@@ -48,12 +48,7 @@ public class AdminUsersController(ApplicationDbContext context) : ControllerBase
         var isActive = request.IsActive!.Value;
         var actorId = User.FindFirstValue(ClaimTypes.NameIdentifier);
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
-        await context.Database.ExecuteSqlRawAsync("""
-            DECLARE @result int;
-            EXEC @result = sys.sp_getapplock @Resource = 'Eyadty:AccountStatus',
-                @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 15000;
-            IF @result < 0 THROW 51000, 'Account updates are busy.', 1;
-            """, cancellationToken);
+        await DatabaseLock.AcquireAsync(context, "Eyadty:AccountStatus", cancellationToken, 15000);
         if (!await context.Users.AnyAsync(u => u.Id == actorId && u.IsActive, cancellationToken))
         {
             return Unauthorized();

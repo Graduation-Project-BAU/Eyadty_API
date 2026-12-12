@@ -122,12 +122,7 @@ public sealed class PasswordResetService(
     {
         // Share the login lock so reset cannot race failed-attempt counters or a successful login.
         var resource = $"Eyadty:Login:{id}";
-        return database.Database.ExecuteSqlInterpolatedAsync($"""
-            DECLARE @result int;
-            EXEC @result = sys.sp_getapplock @Resource = {resource},
-                @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 15000;
-            IF @result < 0 THROW 51000, 'Password recovery is busy.', 1;
-            """, cancellationToken);
+        return DatabaseLock.AcquireAsync(database, resource, cancellationToken);
     }
 
     private string HashCode(ApplicationUser user, string code)

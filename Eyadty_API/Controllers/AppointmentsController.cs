@@ -3,7 +3,6 @@ using Eyadty_API.DTOs.Appointments;
 using Eyadty_API.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using System.Data;
 using System.Security.Claims;
@@ -51,29 +50,10 @@ public class AppointmentsController(ApplicationDbContext context) : ControllerBa
 
         try
         {
-            await context.Database.ExecuteSqlInterpolatedAsync($"""
-        DECLARE @result int;
-
-        EXEC @result = sys.sp_getapplock
-            @Resource = {patientLockResource},
-            @LockMode = 'Exclusive',
-            @LockOwner = 'Transaction',
-            @LockTimeout = 5000;
-
-        IF @result < 0
-            THROW 51000, 'Could not acquire the patient booking lock.', 1;
-
-        EXEC @result = sys.sp_getapplock
-            @Resource = {doctorLockResource},
-            @LockMode = 'Exclusive',
-            @LockOwner = 'Transaction',
-            @LockTimeout = 5000;
-
-        IF @result < 0
-            THROW 51000, 'Could not acquire the doctor booking lock.', 1;
-        """, cancellationToken);
+            await DatabaseLock.AcquireAsync(context, patientLockResource, cancellationToken, 5000);
+            await DatabaseLock.AcquireAsync(context, doctorLockResource, cancellationToken, 5000);
         }
-        catch (SqlException ex) when (ex.Number == 51000)
+        catch (Exception ex) when (DatabaseErrors.IsBusy(ex))
         {
             return Problem(
                 "Booking is temporarily busy. Try again.",

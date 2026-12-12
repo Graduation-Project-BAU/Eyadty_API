@@ -1,10 +1,9 @@
-﻿using Eyadty_API.Data;
+using Eyadty_API.Data;
 using Eyadty_API.DTOs.Departments;
 using Eyadty_API.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Data.SqlClient;
 using Eyadty_API.DTOs.Doctors;
 namespace Eyadty_API.Controllers
 {
@@ -107,9 +106,7 @@ namespace Eyadty_API.Controllers
                 await _context.SaveChangesAsync();
             }
             catch (DbUpdateException ex)
-            when (ex.InnerException is SqlException sqlException
-             && (sqlException.Number == 2601
-                 || sqlException.Number == 2627))
+            when (DatabaseErrors.IsUniqueViolation(ex))
             {
                 return Conflict($"Department with name '{name}' already exists.");
             }
@@ -148,9 +145,7 @@ namespace Eyadty_API.Controllers
                 await _context.SaveChangesAsync();
             }
             catch (DbUpdateException ex)
-                when (ex.InnerException is SqlException sqlException
-                 && (sqlException.Number == 2601
-                     || sqlException.Number == 2627))
+                when (DatabaseErrors.IsUniqueViolation(ex))
             {
                 return Conflict($"Department with name '{name}' already exists.");
             }
@@ -183,8 +178,7 @@ namespace Eyadty_API.Controllers
                 await _context.SaveChangesAsync();
             }
              catch (DbUpdateException ex)
-             when (ex.InnerException is SqlException sqlException
-             && sqlException.Number == 547)
+             when (DatabaseErrors.IsForeignKeyViolation(ex))
             {
                 return Conflict("Cannot delete the department because it has related data.");
             }
