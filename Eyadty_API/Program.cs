@@ -2,6 +2,7 @@ using Eyadty_API.Data;
 using Eyadty_API.Models;
 using Eyadty_API.Security;
 using Eyadty_API.Services;
+using Eyadty_API.Infrastructure;
 using Microsoft.AspNetCore.RateLimiting;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication;
@@ -26,6 +27,9 @@ if (builder.Environment.IsDevelopment())
 }
 
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddScoped<IAccountTokenStore, AccountTokenStore>();
+builder.Services.AddExceptionHandler<ApiExceptionHandler>();
+builder.Services.AddProblemDetails();
 builder.Services.AddScoped<PasswordResetService>();
 builder.Services.AddScoped<EmailConfirmationService>();
 builder.Services.AddHttpClient<IPasswordResetEmailSender, GmailPasswordResetEmailSender>(client =>
@@ -100,7 +104,8 @@ builder.Services
         };
         options.Events = new JwtBearerEvents
         {
-            OnTokenValidated = AccountTokenValidation.ValidateAsync
+            OnTokenValidated = AccountTokenValidation.ValidateAsync,
+            OnChallenge = AccountTokenValidation.ChallengeAsync
         };
     });
 
@@ -159,6 +164,7 @@ if (app.Environment.IsDevelopment())
 app.UseHttpsRedirection();
 
 app.UseCors("ReactDevelopment");
+app.UseExceptionHandler();
 
 app.UseRateLimiter();
 
