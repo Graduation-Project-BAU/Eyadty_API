@@ -62,6 +62,7 @@ app.Use(async (context, next) =>
     }
 });
 app.UseExceptionHandler();
+app.UseMiddleware<RequestCancellationMiddleware>();
 app.UseAuthentication();
 app.UseAuthorization();
 var privateCalls = 0;
@@ -71,6 +72,14 @@ app.MapGet("/public", () => Results.Ok(new { available = true }));
 app.MapGet("/database-error", () => Task.FromException<IResult>(new SyntheticSqlException(sensitive)));
 app.MapGet("/unexpected-error", () => Task.FromException<IResult>(new InvalidOperationException(sensitive)));
 app.MapGet("/bad-request", () => Task.FromException<IResult>(new BadHttpRequestException(sensitive, 400)));
+var queryStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+app.MapGet("/cancelled-appointments", async (HttpContext context) =>
+{
+    queryStarted.TrySetResult();
+    try { await Task.Delay(Timeout.Infinite, context.RequestAborted); }
+    catch (OperationCanceledException) { throw new SyntheticSqlException(sensitive); }
+    return Results.Ok();
+});
 await app.StartAsync();
 var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
 using var client = new HttpClient { BaseAddress = new Uri(address), Timeout = TimeSpan.FromSeconds(10) };
@@ -152,6 +161,23 @@ try
             throw new Exception($"{kind}: cancellation was treated as a server error or permitted private access.");
         Console.WriteLine($"PASS {++passed}: {kind} exits safely without a SQL error response");
     }
+    using (var cancellation = new CancellationTokenSource())
+    using (var request = new HttpRequestMessage(HttpMethod.Get, "/cancelled-appointments"))
+    {
+        request.Headers.Add("X-Regression-Case", "cancel-controller-query");
+        var errorCount = logs.ErrorCount;
+        var sending = client.SendAsync(request, cancellation.Token);
+        await queryStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        cancellation.Cancel();
+        try { using var response = await sending; throw new Exception("Cancelled query unexpectedly completed."); }
+        catch (OperationCanceledException) { }
+        var status = await completed.GetOrAdd("cancel-controller-query", _ => new(TaskCreationOptions.RunContinuationsAsynchronously))
+            .Task.WaitAsync(TimeSpan.FromSeconds(5));
+        if (status != 499 || logs.ErrorCount != errorCount)
+            throw new Exception("Cancelled controller SQL query was logged as a service failure.");
+        Console.WriteLine($"PASS {++passed}: navigation cancels a controller SQL query without a server error response");
+    }
+    await Check("service still responds after cancelled controller queries", "/public", HttpStatusCode.OK);
     Console.WriteLine($"All {passed} backend HTTP regression checks passed. No real database or account was modified.");
 }
 finally { await app.StopAsync(); }

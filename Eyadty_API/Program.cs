@@ -165,6 +165,7 @@ app.UseHttpsRedirection();
 
 app.UseCors("ReactDevelopment");
 app.UseExceptionHandler();
+app.UseMiddleware<RequestCancellationMiddleware>();
 
 app.UseRateLimiter();
 
