@@ -546,7 +546,20 @@ namespace Eyadty_API.Controllers
         public async Task<IActionResult> DeleteDoctor(int id)
         {
             await using var transaction = await _context.Database.BeginTransactionAsync();
-            var doctor = await _context.Doctors.FindAsync(id);
+            try
+            {
+                await DatabaseLock.AcquireAsync(
+                    _context, $"Eyadty:Appointments:Doctor:{id}", default, 5000);
+            }
+            catch (Exception ex) when (DatabaseErrors.IsBusy(ex))
+            {
+                return Problem(
+                    "The doctor's booking settings are temporarily busy. Try again.",
+                    statusCode: StatusCodes.Status503ServiceUnavailable);
+            }
+
+            var doctor = await _context.Doctors.Include(d => d.User)
+                .SingleOrDefaultAsync(d => d.Id == id);
             if (doctor is null)
             {
                 return NotFound("Doctor not found.");
@@ -554,23 +567,41 @@ namespace Eyadty_API.Controllers
 
             if (doctor.UserId == _userManager.GetUserId(User))
             {
-                return Conflict("You cannot deactivate your own account.");
+                return Conflict("You cannot delete your own account.");
             }
 
-            var concurrencyStamp = Guid.NewGuid().ToString();
-            await _context.Users
-                .Where(u => u.Id == doctor.UserId && u.IsActive)
-                .ExecuteUpdateAsync(setters => setters
-                    .SetProperty(u => u.IsActive, false)
-                    .SetProperty(u => u.TokenVersion, u => u.TokenVersion + 1)
-                    .SetProperty(u => u.ConcurrencyStamp, concurrencyStamp));
+            if (await _context.Appointments.AnyAsync(a => a.DoctorId == id))
+            {
+                return Conflict("This doctor account cannot be deleted because it has appointments or clinical records. Disable the account from Accounts instead.");
+            }
+            if (await _context.Patients.AnyAsync(p => p.UserId == doctor.UserId))
+            {
+                return Conflict("This account also has a patient profile and cannot be deleted here. Disable the account from Accounts instead.");
+            }
+            if (await _userManager.IsInRoleAsync(doctor.User, "Admin"))
+            {
+                return Conflict("Administrator accounts cannot be deleted from doctor management.");
+            }
 
-            doctor.IsBookingEnabled = false;
-            await _context.SaveChangesAsync();
-            await transaction.CommitAsync();
+            try
+            {
+                // Remove the profile first; its working hours cascade. Both saves share
+                // this transaction, so a failed Identity deletion restores the profile.
+                _context.Doctors.Remove(doctor);
+                await _context.SaveChangesAsync();
+                var result = await _userManager.DeleteAsync(doctor.User);
+                if (!result.Succeeded)
+                {
+                    return Conflict("The account changed or could not be deleted. Refresh and try again.");
+                }
+                await transaction.CommitAsync();
+            }
+            catch (DbUpdateException ex) when (DatabaseErrors.IsForeignKeyViolation(ex))
+            {
+                return Conflict("This doctor account cannot be deleted because it has related records. Disable the account from Accounts instead.");
+            }
             return NoContent();
         }
-
         [HttpPut("{id:int}/working-hours")]
         [Authorize(Roles = "Admin")]
         public async Task<IActionResult> SetWorkingHours(
