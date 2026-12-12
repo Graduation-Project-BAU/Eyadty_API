@@ -2,6 +2,8 @@ using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using Eyadty_API.Data;
 using Eyadty_API.DTOs.Admin;
+using Eyadty_API.Models;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -11,7 +13,7 @@ namespace Eyadty_API.Controllers;
 [ApiController]
 [Route("api/admin/users")]
 [Authorize(Roles = "Admin")]
-public class AdminUsersController(ApplicationDbContext context) : ControllerBase
+public class AdminUsersController(ApplicationDbContext context, UserManager<ApplicationUser> userManager) : ControllerBase
 {
     [HttpGet]
     public async Task<IActionResult> GetUsers(
@@ -83,6 +85,60 @@ public class AdminUsersController(ApplicationDbContext context) : ControllerBase
         return NoContent();
     }
 
+    [HttpDelete("{id}")]
+    public async Task<IActionResult> DeleteAccount(string id, CancellationToken cancellationToken)
+    {
+        var actorId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (actorId == id)
+        {
+            return Conflict("You cannot delete your own administrator account.");
+        }
+
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        await DatabaseLock.AcquireAsync(context, "Eyadty:AccountStatus", cancellationToken, 15000);
+        if (!await context.Users.AnyAsync(u => u.Id == actorId && u.IsActive, cancellationToken))
+        {
+            return Unauthorized();
+        }
+        var account = await userManager.FindByIdAsync(id);
+        if (account is null) return NotFound("Account not found.");
+
+        var patient = await context.Patients.SingleOrDefaultAsync(p => p.UserId == id, cancellationToken);
+        var doctor = await context.Doctors.SingleOrDefaultAsync(d => d.UserId == id, cancellationToken);
+        if (patient is not null)
+        {
+            await DatabaseLock.AcquireAsync(context, $"Eyadty:Appointments:Patient:{patient.Id}", cancellationToken, 5000);
+        }
+        if (doctor is not null)
+        {
+            await DatabaseLock.AcquireAsync(context, $"Eyadty:Appointments:Doctor:{doctor.Id}", cancellationToken, 5000);
+        }
+        var patientId = patient?.Id;
+        var doctorId = doctor?.Id;
+        if (await context.Appointments.AnyAsync(a =>
+            (patientId.HasValue && a.PatientId == patientId.Value) ||
+            (doctorId.HasValue && a.DoctorId == doctorId.Value), cancellationToken))
+        {
+            return Conflict("This account has appointments or clinical records and cannot be deleted. Disable the account instead.");
+        }
+        try
+        {
+            if (patient is not null) context.Patients.Remove(patient);
+            if (doctor is not null) context.Doctors.Remove(doctor);
+            await context.SaveChangesAsync(cancellationToken);
+            var result = await userManager.DeleteAsync(account);
+            if (!result.Succeeded)
+            {
+                return Conflict("The account changed or could not be deleted. Refresh and try again.");
+            }
+            await transaction.CommitAsync(cancellationToken);
+        }
+        catch (DbUpdateException ex) when (DatabaseErrors.IsForeignKeyViolation(ex))
+        {
+            return Conflict("This account has related records and cannot be deleted. Disable the account instead.");
+        }
+        return NoContent();
+    }
     private IQueryable<AdminUserResponseDto> AccountResponses() =>
         context.Users.AsNoTracking().Select(u => new AdminUserResponseDto
         {
