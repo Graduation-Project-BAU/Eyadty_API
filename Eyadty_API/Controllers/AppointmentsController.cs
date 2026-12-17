@@ -76,6 +76,22 @@ public class AppointmentsController(ApplicationDbContext context) : ControllerBa
             return NotFound("Doctor not found.");
         }
 
+        var hasUncompletedAppointmentWithDoctor = await context.Appointments
+            .AnyAsync(a =>
+                a.PatientId == patientId.Value &&
+                a.DoctorId == request.DoctorId &&
+                a.CancelledAt == null &&
+                !context.Visits.Any(v =>
+                    v.AppointmentId == a.Id &&
+                    v.CompletedAt != null),
+                cancellationToken);
+
+        if (hasUncompletedAppointmentWithDoctor)
+        {
+            return Conflict(
+                "You already have an active appointment with this doctor. Complete the visit before booking another appointment.");
+        }
+
         if (!doctor.DepartmentBookingEnabled)
         {
             return Conflict("Booking is disabled for this department.");
