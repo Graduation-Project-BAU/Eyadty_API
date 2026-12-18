@@ -38,8 +38,13 @@ public class AppointmentsController(ApplicationDbContext context) : ControllerBa
         }
 
         var startsAt = request.StartsAt!.Value.ToUniversalTime();
+        // PostgreSQL takes a serializable snapshot before waiting for the advisory
+        // lock. Read committed gives the overlap query a fresh snapshot after the
+        // patient and doctor locks are acquired. Those locks serialize bookings.
+        var isolation = context.Database.IsNpgsql()
+            ? IsolationLevel.ReadCommitted : IsolationLevel.Serializable;
         await using var transaction = await context.Database.BeginTransactionAsync(
-            IsolationLevel.Serializable, cancellationToken);
+            isolation, cancellationToken);
 
         // Serialize booking requests for this doctor, even when no appointments exist yet.
         var patientLockResource =
