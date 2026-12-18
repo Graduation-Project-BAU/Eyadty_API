@@ -178,6 +178,39 @@ internal static class PostgresChecks
                 races.Any(status => status is not (HttpStatusCode.Created or HttpStatusCode.Conflict or HttpStatusCode.ServiceUnavailable)))
                 throw new Exception("Concurrent bookings were not serialized safely.");
             Console.WriteLine($"PASS {++passed}: concurrent requests create only one booking");
+            var otherEmail = $"deployment-{tag}-other-doctor@example.test";
+            var otherDoctor = await Send("create second doctor", HttpMethod.Post, "/api/doctors", new
+            {
+                email = otherEmail, password, fullName = "Second deployment doctor", specialty = "General",
+                departmentId, appointmentDurationMinutes = 30
+            }, HttpStatusCode.Created, admin);
+            var otherId = otherDoctor.GetProperty("id").GetInt32();
+            await Send("request second doctor confirmation", HttpMethod.Post, "/api/auth/request-email-confirmation", new { email = otherEmail }, HttpStatusCode.OK);
+            await Send("confirm second doctor", HttpMethod.Post, "/api/auth/confirm-email", new { email = otherEmail, code = emails.Confirmations[otherEmail] }, HttpStatusCode.NoContent);
+            await Send("set second doctor schedule", HttpMethod.Put, $"/api/doctors/{otherId}/working-hours",
+                new { hours = new[] { new { dayOfWeek = (int)tomorrow.DayOfWeek, startTime = "09:00:00", endTime = "17:00:00" } } }, HttpStatusCode.NoContent, admin);
+            await Send("enable second doctor booking", HttpMethod.Patch, $"/api/doctors/{otherId}/booking-status", new { isBookingEnabled = true }, HttpStatusCode.NoContent, admin);
+            var racePatient = await Register("cross-doctor");
+            async Task<HttpStatusCode> BookForPatient(int id, DateTimeOffset start)
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Post, "/api/appointments")
+                { Content = JsonContent.Create(new { doctorId = id, startsAt = start }) };
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", racePatient);
+                using var response = await client.SendAsync(request);
+                return response.StatusCode;
+            }
+            var patientRace = await Task.WhenAll(BookForPatient(doctorId, startsAt.AddHours(2)),
+                BookForPatient(otherId, startsAt.AddHours(2)));
+            if (patientRace.Count(s => s == HttpStatusCode.Created) != 1 ||
+                patientRace.Count(s => s == HttpStatusCode.Conflict) != 1)
+                throw new Exception($"Overlapping patient bookings were not rejected: {string.Join(", ", patientRace)}");
+            var winner = patientRace[0] == HttpStatusCode.Created ? doctorId : otherId;
+            var other = winner == doctorId ? otherId : doctorId;
+            if (await BookForPatient(winner, startsAt.AddHours(2).AddMinutes(30)) != HttpStatusCode.Conflict)
+                throw new Exception("A second active appointment with the same doctor should be rejected.");
+            if (await BookForPatient(other, startsAt.AddHours(2).AddMinutes(30)) != HttpStatusCode.Created)
+                throw new Exception("An adjacent appointment with another doctor should be allowed.");
+            Console.WriteLine($"PASS {++passed}: cross-doctor overlap and duplicate active doctor rejected; adjacent slot allowed");
             string patientId;
             await using (var scope = app.Services.CreateAsyncScope())
                 patientId = (await scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>().FindByEmailAsync($"deployment-{tag}-patient@example.test"))!.Id;
