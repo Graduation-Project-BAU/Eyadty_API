@@ -32,8 +32,8 @@ internal static class ClinicLocationChecks
         if (response.StatusCode != HttpStatusCode.OK) throw new Exception("Public location endpoint failed.");
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         var root = json.RootElement;
-        if (root.GetProperty("nameEn").GetString() != "Jordan University Hospital" ||
-            root.GetProperty("nameAr").GetString() != "مستشفى الجامعة الأردنية" ||
+        if (root.GetProperty("nameEn").GetString() != "Eyadty" ||
+            root.GetProperty("nameAr").GetString() != "عيادتي" ||
             root.GetProperty("latitude").GetDouble() != 32.00690 ||
             root.GetProperty("longitude").GetDouble() != 35.87449 ||
             !root.GetProperty("isDemonstration").GetBoolean() || root.EnumerateObject().Count() != 7)
