@@ -30,6 +30,10 @@ if (builder.Environment.IsDevelopment())
 }
 
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddOptions<ClinicLocationOptions>()
+    .Bind(builder.Configuration.GetSection(ClinicLocationOptions.SectionName))
+    .ValidateDataAnnotations()
+    .ValidateOnStart();
 builder.Services.AddScoped<IAccountTokenStore, AccountTokenStore>();
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
 builder.Services.AddProblemDetails();
