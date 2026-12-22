@@ -18,6 +18,11 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Tokens;
 
+if (args.Contains("--location"))
+{
+    await ClinicLocationChecks.RunAsync();
+    return;
+}
 if (args.Contains("--postgres"))
 {
     await PostgresChecks.RunAsync();
