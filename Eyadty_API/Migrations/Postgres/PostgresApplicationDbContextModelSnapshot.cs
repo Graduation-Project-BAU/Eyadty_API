@@ -17,7 +17,7 @@ namespace Eyadty_API.Migrations.Postgres
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.14")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -208,6 +208,25 @@ namespace Eyadty_API.Migrations.Postgres
                     b.ToTable("Doctors", null, t =>
                         {
                             t.HasCheckConstraint("CK_Doctors_AppointmentDurationMinutes_Positive", "\"AppointmentDurationMinutes\" > 0");
+                        });
+                });
+
+            modelBuilder.Entity("Eyadty_API.Models.DoctorRating", b =>
+                {
+                    b.Property<int>("VisitId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Stars")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("VisitId");
+
+                    b.ToTable("DoctorRatings", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_DoctorRatings_Stars", "\"Stars\" BETWEEN 1 AND 5");
                         });
                 });
 
@@ -629,6 +648,17 @@ namespace Eyadty_API.Migrations.Postgres
                     b.Navigation("Department");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Eyadty_API.Models.DoctorRating", b =>
+                {
+                    b.HasOne("Eyadty_API.Models.Visit", "Visit")
+                        .WithOne()
+                        .HasForeignKey("Eyadty_API.Models.DoctorRating", "VisitId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Visit");
                 });
 
             modelBuilder.Entity("Eyadty_API.Models.DoctorWorkingHours", b =>
