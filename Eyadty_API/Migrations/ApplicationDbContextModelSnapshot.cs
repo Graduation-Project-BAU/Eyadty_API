@@ -17,7 +17,7 @@ namespace Eyadty_API.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.14")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -209,6 +209,25 @@ namespace Eyadty_API.Migrations
                     b.ToTable("Doctors", null, t =>
                         {
                             t.HasCheckConstraint("CK_Doctors_AppointmentDurationMinutes_Positive", "[AppointmentDurationMinutes] > 0");
+                        });
+                });
+
+            modelBuilder.Entity("Eyadty_API.Models.DoctorRating", b =>
+                {
+                    b.Property<int>("VisitId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Stars")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("VisitId");
+
+                    b.ToTable("DoctorRatings", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_DoctorRatings_Stars", "[Stars] BETWEEN 1 AND 5");
                         });
                 });
 
@@ -631,6 +650,17 @@ namespace Eyadty_API.Migrations
                     b.Navigation("Department");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Eyadty_API.Models.DoctorRating", b =>
+                {
+                    b.HasOne("Eyadty_API.Models.Visit", "Visit")
+                        .WithOne()
+                        .HasForeignKey("Eyadty_API.Models.DoctorRating", "VisitId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Visit");
                 });
 
             modelBuilder.Entity("Eyadty_API.Models.DoctorWorkingHours", b =>
