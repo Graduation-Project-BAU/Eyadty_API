@@ -11,6 +11,7 @@ namespace Eyadty_API.Data
         }
 
         public DbSet<Doctor> Doctors { get; set; }
+        public DbSet<DoctorRating> DoctorRatings { get; set; }
         public DbSet<Department> Departments { get; set; }
         public DbSet<Patient> Patients { get; set; }
         public DbSet<DoctorWorkingHours> DoctorWorkingHours { get; set; }
@@ -28,6 +29,13 @@ namespace Eyadty_API.Data
         protected override void OnModelCreating(ModelBuilder builder)
         {
             base.OnModelCreating(builder);
+            builder.Entity<DoctorRating>(rating =>
+            {
+                rating.HasKey(r => r.VisitId);
+                rating.HasOne(r => r.Visit).WithOne().HasForeignKey<DoctorRating>(r => r.VisitId);
+                rating.ToTable("DoctorRatings", table => table.HasCheckConstraint("CK_DoctorRatings_Stars",
+                    Database.IsNpgsql() ? "\"Stars\" BETWEEN 1 AND 5" : "[Stars] BETWEEN 1 AND 5"));
+            });
             string Check(string sql) => Database.IsNpgsql()
                 ? System.Text.RegularExpressions.Regex.Replace(sql, @"\[([^\]]+)\]", "\"$1\"") : sql;
             builder.Entity<PasswordResetChallenge>()
