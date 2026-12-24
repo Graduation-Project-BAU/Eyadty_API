@@ -10,14 +10,26 @@ namespace Eyadty_API.Controllers;
 
 [ApiController]
 [Route("api/ratings")]
-public sealed class RatingsController(ApplicationDbContext db, TimeProvider clock) : ControllerBase
+public sealed class RatingsController(ApplicationDbContext db, TimeProvider clock, IConfiguration? configuration = null) : ControllerBase
 {
     [HttpGet("doctors")]
     [AllowAnonymous]
-    public async Task<IActionResult> Summaries(CancellationToken ct) => Ok(await db.DoctorRatings.AsNoTracking()
-        .GroupBy(r => r.Visit.Appointment.DoctorId)
-        .Select(g => new { DoctorId = g.Key, Average = g.Average(r => (double)r.Stars), Count = g.Count() })
-        .ToListAsync(ct));
+    public async Task<IActionResult> Summaries(CancellationToken ct)
+    {
+        var summaries = await db.DoctorRatings.AsNoTracking()
+            .GroupBy(r => r.Visit.Appointment.DoctorId)
+            .Select(g => new DoctorRatingSummary(g.Key, g.Average(r => (double)r.Stars), g.Count(), false))
+            .ToListAsync(ct);
+        if (configuration?.GetValue<bool>("Ratings:EnableDemoRatings") == true)
+        {
+            var rated = summaries.Select(r => r.DoctorId).ToHashSet();
+            var doctorIds = await db.Doctors.AsNoTracking().Select(d => d.Id).ToListAsync(ct);
+            foreach (var id in doctorIds.Where(id => !rated.Contains(id)))
+                // Stable presentation-only examples: never inserted as patient ratings.
+                summaries.Add(new DoctorRatingSummary(id, (35 + id * 37L % 15) / 10d, 0, true));
+        }
+        return Ok(summaries);
+    }
 
     [HttpGet("me")]
     [Authorize(Roles = "Patient")]
@@ -52,3 +64,5 @@ public sealed class RatingRequest
 {
     [Range(1, 5)] public int Stars { get; set; }
 }
+
+public sealed record DoctorRatingSummary(int DoctorId, double Average, int Count, bool IsDemo);
