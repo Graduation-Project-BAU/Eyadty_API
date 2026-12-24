@@ -18,6 +18,11 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Tokens;
 
+if (args.Contains("--ratings"))
+{
+    await RatingChecks.RunAsync();
+    return;
+}
 if (args.Contains("--location"))
 {
     await ClinicLocationChecks.RunAsync();
