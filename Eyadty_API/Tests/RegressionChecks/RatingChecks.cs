@@ -31,7 +31,7 @@ internal static class RatingChecks
             var initial = (List<DoctorRatingSummary>)((OkObjectResult)await controller.Summaries(default)).Value!;
             var demo = initial.Single();
             var again = (List<DoctorRatingSummary>)((OkObjectResult)await controller.Summaries(default)).Value!;
-            if (!demo.IsDemo || demo.Count != 0 || demo.Average < 1 || demo.Average > 5 || demo != again.Single() || await db.DoctorRatings.AnyAsync())
+            if (!demo.IsDemo || demo.Count != 0 || demo.Average < 1 || demo.Average > 5 || demo != again.Single() || await db.AppointmentRatings.AnyAsync())
                 throw new Exception("Demo ratings must be stable, labeled and never stored as patient reviews.");
             configuration["Ratings:EnableDemoRatings"] = "false";
             if (((List<DoctorRatingSummary>)((OkObjectResult)await controller.Summaries(default)).Value!).Count != 0)
@@ -44,7 +44,7 @@ internal static class RatingChecks
             if (await controller.Save(pending.Id, new RatingRequest { Stars = 5 }, default) is not ConflictObjectResult) throw new Exception("Incomplete visit accepted");
             if (await controller.Save(completed.Id, new RatingRequest { Stars = 5 }, default) is not OkObjectResult) throw new Exception("Valid rating failed");
             await controller.Save(completed.Id, new RatingRequest { Stars = 3 }, default);
-            if (await db.DoctorRatings.CountAsync() != 1 || (await db.DoctorRatings.SingleAsync()).Stars != 3) throw new Exception("Edit created a duplicate rating");
+            if (await db.AppointmentRatings.CountAsync() != 1 || (await db.AppointmentRatings.SingleAsync()).Stars != 3) throw new Exception("Edit created a duplicate rating");
             var summary = (OkObjectResult)await controller.Summaries(default);
             var real = ((List<DoctorRatingSummary>)summary.Value!).Single();
             if (real.IsDemo || real.Average != 3 || real.Count != 1) throw new Exception("Real ratings must completely replace the demo baseline.");
