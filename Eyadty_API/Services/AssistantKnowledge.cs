@@ -23,7 +23,7 @@ public static class AssistantKnowledge
             return Reply("confirmation", "افتح صفحة تأكيد البريد وأدخل الرمز الذي وصلك على الإيميل. لا ترسل الرمز هنا.", "Use the email confirmation page to enter the code sent to your email. Do not share the code here.", "/confirm-email", "تأكيد البريد", "Confirm email");
         if (Has("وصفاتي", "وصفه", "وصفة", "prescription"))
             return Reply("prescriptions", "وصفاتك بتلاقيها بحساب المريض. الطبيب وحده يحدد الأدوية والجرعات؛ المساعد لا يغير الوصفات.", "Find prescriptions in your patient account. Your doctor determines medication and doses; this assistant does not change prescriptions.", "/my-prescriptions", "وصفاتي", "My prescriptions");
-        if (Has("موعدي", "مواعيدي", "حجزي", "my appointment", "my booking", "next appointment"))
+        if (Has("موعدي", "مواعيدي", "حجزي", "الموعد القادم", "الموعد الجاي", "my appointment", "my booking", "next appointment"))
             return Reply("nextAppointment", "إذا كنت مسجل دخول كمريض، تقدر تشوف موعدك القادم أدناه أو تفتح جميع مواعيدك.", "If signed in as a patient, see your next appointment below or open your appointments.", "/my-appointments", "مواعيدي", "My appointments");
         if (Has("الغاء", "إلغاء", "cancel"))
             return Reply("cancel", "افتح مواعيدي، واختَر إلغاء للموعد المسموح إلغاؤه، ثم أكّد الإلغاء. المساعد لا يلغي أي موعد تلقائيًا.", "Open My appointments, choose an eligible booking and confirm cancellation. The assistant never cancels bookings automatically.", "/my-appointments", "مواعيدي", "My appointments");
@@ -45,7 +45,7 @@ public static class AssistantKnowledge
             return Reply("booking", "افتح صفحة الطبيب، اختَر التاريخ والوقت المتاح، وسجّل دخول كمريض ثم أكّد الحجز. المساعد لا يحجز تلقائيًا.", "Open a doctor profile, choose a date and available time, sign in as a patient and confirm the booking. The assistant does not book automatically.", "/doctors", "اختيار طبيب", "Choose a doctor");
         if (Has("دكتور", "طبيب", "doctor"))
             return Reply("doctors", "اكتب اسم الطبيب أو اختَر من القائمة. بتقدر تفتح ملفه للدوام والحجز.", "Enter a doctor name or select from the list. Open their profile for hours and booking.", "/doctors", "جميع الأطباء", "All doctors");
-        if (Has("وجع", "الم", "اعراض", "دواء", "جرعه", "تشخيص", "pain", "symptom", "medicine", "dose", "diagnos"))
+        if (Has("وجع", "اعراض", "دواء", "جرعه", "تشخيص", "pain", "symptom", "medicine", "dose", "diagnos") || Regex.IsMatch(text, @"\bالم\b"))
             return Reply("medical", "أنا مساعد لخدمات عيادتي، وما بقدر أشخّص الأعراض أو أوصي بدواء أو جرعة. اسأل طبيبًا مختصًا، وللحالة الطارئة تواصل مع خدمات الطوارئ المحلية.", "I help with Eyadty services and cannot diagnose symptoms or recommend medication or doses. Consult a qualified clinician; for emergencies contact local emergency services.", "/doctors", "الأطباء", "Doctors");
         return new("unknown", ar ? "بقدر أساعدك بالحجز، الأطباء، الدوام، الوصول للعيادة، ومواعيدك. اختَر موضوعًا أو أعد صياغة سؤالك. لا تشارك معلومات طبية حساسة أو رموز تحقق." : "I can help with booking, doctors, hours, directions and your appointments. Choose a topic or rephrase your question. Do not share sensitive medical information or verification codes.", []);
     }
