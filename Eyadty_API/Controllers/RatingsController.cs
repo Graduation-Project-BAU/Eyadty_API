@@ -16,8 +16,8 @@ public sealed class RatingsController(ApplicationDbContext db, TimeProvider cloc
     [AllowAnonymous]
     public async Task<IActionResult> Summaries(CancellationToken ct)
     {
-        var summaries = await db.DoctorRatings.AsNoTracking()
-            .GroupBy(r => r.Visit.Appointment.DoctorId)
+        var summaries = await db.AppointmentRatings.AsNoTracking()
+            .GroupBy(r => r.Appointment.DoctorId)
             .Select(g => new DoctorRatingSummary(g.Key, g.Average(r => (double)r.Stars), g.Count(), false))
             .ToListAsync(ct);
         if (configuration?.GetValue<bool>("Ratings:EnableDemoRatings") == true)
@@ -36,8 +36,8 @@ public sealed class RatingsController(ApplicationDbContext db, TimeProvider cloc
     public async Task<IActionResult> Mine(CancellationToken ct)
     {
         var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
-        return Ok(await db.DoctorRatings.AsNoTracking().Where(r => r.Visit.Appointment.Patient.UserId == userId)
-            .Select(r => new { r.VisitId, r.Stars, r.UpdatedAt }).ToListAsync(ct));
+        return Ok(await db.AppointmentRatings.AsNoTracking().Where(r => r.Appointment.Patient.UserId == userId)
+            .Select(r => new { r.AppointmentId, VisitId = db.Visits.Where(v => v.AppointmentId == r.AppointmentId).Select(v => (int?)v.Id).FirstOrDefault(), r.Stars, r.UpdatedAt }).ToListAsync(ct));
     }
 
     [HttpPut("visits/{visitId:int}")]
@@ -45,18 +45,41 @@ public sealed class RatingsController(ApplicationDbContext db, TimeProvider cloc
     public async Task<IActionResult> Save(int visitId, RatingRequest request, CancellationToken ct)
     {
         var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
-        var visit = await db.Visits.AsNoTracking().Where(v => v.Id == visitId && v.Appointment.Patient.UserId == userId)
-            .Select(v => new { v.CompletedAt }).SingleOrDefaultAsync(ct);
-        if (visit is null) return NotFound();
-        if (visit.CompletedAt is null) return Conflict("Only completed visits can be rated.");
-        var rating = await db.DoctorRatings.FindAsync([visitId], ct);
-        if (rating is null) { rating = new DoctorRating { VisitId = visitId }; db.DoctorRatings.Add(rating); }
+        var appointmentId = await db.Visits.Where(v => v.Id == visitId && v.Appointment.Patient.UserId == userId)
+            .Select(v => (int?)v.AppointmentId).SingleOrDefaultAsync(ct);
+        return appointmentId is null ? NotFound() : await SaveAppointment(appointmentId.Value, request, ct);
+    }
+
+    [HttpGet("pending"), Authorize(Roles = "Patient")]
+    public async Task<IActionResult> Pending(CancellationToken ct)
+    {
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        var now = clock.GetUtcNow();
+        return Ok(await db.Appointments.AsNoTracking().Where(a => a.Patient.UserId == userId && a.CancelledAt == null
+            && (a.EndsAt <= now || db.Visits.Any(v => v.AppointmentId == a.Id && v.CompletedAt != null))
+            && !db.AppointmentRatings.Any(r => r.AppointmentId == a.Id))
+            .OrderByDescending(a => a.EndsAt).Select(a => new { a.Id, a.DoctorId, DoctorName = a.Doctor.User.FullName, a.StartsAt, a.EndsAt })
+            .Take(20).ToListAsync(ct));
+    }
+
+    [HttpPut("appointments/{appointmentId:int}"), Authorize(Roles = "Patient")]
+    public async Task<IActionResult> SaveAppointment(int appointmentId, RatingRequest request, CancellationToken ct)
+    {
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        var now = clock.GetUtcNow();
+        var appointment = await db.Appointments.AsNoTracking().Where(a => a.Id == appointmentId && a.Patient.UserId == userId)
+            .Select(a => new { a.CancelledAt, a.EndsAt, Completed = db.Visits.Any(v => v.AppointmentId == a.Id && v.CompletedAt != null) }).SingleOrDefaultAsync(ct);
+        if (appointment is null) return NotFound();
+        if (appointment.CancelledAt != null || (appointment.EndsAt > now && !appointment.Completed))
+            return Conflict("Only ended non-cancelled appointments or completed visits can be rated.");
+        var rating = await db.AppointmentRatings.FindAsync([appointmentId], ct);
+        if (rating is null) { rating = new AppointmentRating { AppointmentId = appointmentId }; db.AppointmentRatings.Add(rating); }
         rating.Stars = request.Stars;
-        rating.UpdatedAt = clock.GetUtcNow();
+        rating.UpdatedAt = now;
         try { await db.SaveChangesAsync(ct); }
         catch (DbUpdateException ex) when (DatabaseErrors.IsUniqueViolation(ex))
-        { return Conflict("This visit was rated in another request. Refresh and try again."); }
-        return Ok(new { rating.VisitId, rating.Stars, rating.UpdatedAt });
+        { return Conflict("This appointment was rated in another request. Refresh and try again."); }
+        return Ok(new { rating.AppointmentId, rating.Stars, rating.UpdatedAt });
     }
 }
 
