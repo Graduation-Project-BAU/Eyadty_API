@@ -140,6 +140,25 @@ namespace Eyadty_API.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Eyadty_API.Models.AppointmentRating", b =>
+                {
+                    b.Property<int>("AppointmentId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Stars")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("AppointmentId");
+
+                    b.ToTable("AppointmentRatings", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_AppointmentRatings_Stars", "[Stars] BETWEEN 1 AND 5");
+                        });
+                });
+
             modelBuilder.Entity("Eyadty_API.Models.Department", b =>
                 {
                     b.Property<int>("Id")
@@ -631,6 +650,17 @@ namespace Eyadty_API.Migrations
                     b.Navigation("Doctor");
 
                     b.Navigation("Patient");
+                });
+
+            modelBuilder.Entity("Eyadty_API.Models.AppointmentRating", b =>
+                {
+                    b.HasOne("Eyadty_API.Models.Appointment", "Appointment")
+                        .WithOne()
+                        .HasForeignKey("Eyadty_API.Models.AppointmentRating", "AppointmentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Appointment");
                 });
 
             modelBuilder.Entity("Eyadty_API.Models.Doctor", b =>
