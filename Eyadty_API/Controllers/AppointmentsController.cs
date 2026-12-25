@@ -13,7 +13,7 @@ namespace Eyadty_API.Controllers;
 [ApiController]
 [Route("api/[controller]")]
 [Authorize(Roles = "Patient")]
-public class AppointmentsController(ApplicationDbContext context) : ControllerBase
+public class AppointmentsController(ApplicationDbContext context, TimeProvider? clock = null) : ControllerBase
 {
     private static readonly TimeZoneInfo ClinicTimeZone =
         TimeZoneInfo.FindSystemTimeZoneById("Asia/Amman");
@@ -81,20 +81,13 @@ public class AppointmentsController(ApplicationDbContext context) : ControllerBa
             return NotFound("Doctor not found.");
         }
 
-        var hasUncompletedAppointmentWithDoctor = await context.Appointments
-            .AnyAsync(a =>
-                a.PatientId == patientId.Value &&
-                a.DoctorId == request.DoctorId &&
-                a.CancelledAt == null &&
-                !context.Visits.Any(v =>
-                    v.AppointmentId == a.Id &&
-                    v.CompletedAt != null),
-                cancellationToken);
+        var hasUncompletedAppointmentWithDoctor = await AppointmentQueries.BlockingRebooking(
+            context, patientId.Value, request.DoctorId, (clock ?? TimeProvider.System).GetUtcNow()).AnyAsync(cancellationToken);
 
         if (hasUncompletedAppointmentWithDoctor)
         {
             return Conflict(
-                "You already have an active appointment with this doctor. Complete the visit before booking another appointment.");
+                "You already have an active appointment with this doctor. Wait until it ends or complete the visit before booking another appointment.");
         }
 
         if (!doctor.DepartmentBookingEnabled)
@@ -207,7 +200,7 @@ public class AppointmentsController(ApplicationDbContext context) : ControllerBa
             return Forbid();
         }
 
-        var now = DateTimeOffset.UtcNow;
+        var now = (clock ?? TimeProvider.System).GetUtcNow();
 
         var query = context.Appointments
             .AsNoTracking()
@@ -252,7 +245,7 @@ public class AppointmentsController(ApplicationDbContext context) : ControllerBa
                         : context.Visits.Any(v =>
                             v.AppointmentId == a.Id)
                             ? "InProgress"
-                            : "Booked"
+                            : a.EndsAt <= now ? "Ended" : "Booked"
             })
             .ToListAsync(cancellationToken);
 
