@@ -12,6 +12,7 @@ namespace Eyadty_API.Data
 
         public DbSet<Doctor> Doctors { get; set; }
         public DbSet<DoctorRating> DoctorRatings { get; set; }
+        public DbSet<AppointmentRating> AppointmentRatings { get; set; }
         public DbSet<Department> Departments { get; set; }
         public DbSet<Patient> Patients { get; set; }
         public DbSet<DoctorWorkingHours> DoctorWorkingHours { get; set; }
@@ -29,6 +30,13 @@ namespace Eyadty_API.Data
         protected override void OnModelCreating(ModelBuilder builder)
         {
             base.OnModelCreating(builder);
+            builder.Entity<AppointmentRating>(rating =>
+            {
+                rating.HasKey(r => r.AppointmentId);
+                rating.HasOne(r => r.Appointment).WithOne().HasForeignKey<AppointmentRating>(r => r.AppointmentId);
+                rating.ToTable("AppointmentRatings", table => table.HasCheckConstraint("CK_AppointmentRatings_Stars",
+                    Database.IsNpgsql() ? "\"Stars\" BETWEEN 1 AND 5" : "[Stars] BETWEEN 1 AND 5"));
+            });
             builder.Entity<DoctorRating>(rating =>
             {
                 rating.HasKey(r => r.VisitId);
