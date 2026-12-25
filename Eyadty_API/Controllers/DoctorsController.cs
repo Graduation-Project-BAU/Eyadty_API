@@ -915,7 +915,7 @@ namespace Eyadty_API.Controllers
                  : _context.Visits.Any(v =>
                      v.AppointmentId == a.Id)
                      ? "InProgress"
-                     : "Booked"
+                     : a.EndsAt <= now ? "Ended" : "Booked"
      })
      .ToListAsync(cancellationToken);
 
