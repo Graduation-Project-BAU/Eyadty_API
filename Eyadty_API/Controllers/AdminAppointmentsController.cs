@@ -171,6 +171,6 @@ public class AdminAppointmentsController(ApplicationDbContext context) : Control
         ? "Completed"
         : context.Visits.Any(v => v.AppointmentId == a.Id)
             ? "InProgress"
-            : "Booked"
+            : a.EndsAt <= DateTimeOffset.UtcNow ? "Ended" : "Booked"
         });
 }
