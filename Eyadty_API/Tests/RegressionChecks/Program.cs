@@ -18,6 +18,11 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Tokens;
 
+if (args.Contains("--assistant"))
+{
+    await AssistantChecks.RunAsync();
+    return;
+}
 if (args.Contains("--ratings"))
 {
     await RatingChecks.RunAsync();
