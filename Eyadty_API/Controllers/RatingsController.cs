@@ -31,6 +31,32 @@ public sealed class RatingsController(ApplicationDbContext db, TimeProvider cloc
         return Ok(summaries);
     }
 
+    [HttpGet("admin"), Authorize(Roles = "Admin")]
+    public async Task<IActionResult> AdminStatistics(CancellationToken ct)
+    {
+        // Aggregate in one database query. No patient identities or demo scores
+        // are included; doctors without reviews receive five zero buckets.
+        var buckets = await db.AppointmentRatings.AsNoTracking()
+            .GroupBy(r => new { r.Appointment.DoctorId, r.Stars })
+            .Select(g => new { g.Key.DoctorId, g.Key.Stars, Count = g.Count() })
+            .ToListAsync(ct);
+        var doctors = await db.Doctors.AsNoTracking()
+            .Select(d => new { DoctorId = d.Id, DoctorName = d.User.FullName,
+                d.DepartmentId, DepartmentName = d.Department.Name, d.User.IsActive })
+            .OrderBy(d => d.DoctorName).ThenBy(d => d.DoctorId).ToListAsync(ct);
+        var byDoctor = buckets.ToLookup(b => b.DoctorId);
+        return Ok(doctors.Select(d =>
+        {
+            var stars = byDoctor[d.DoctorId].ToDictionary(b => b.Stars, b => b.Count);
+            var distribution = Enumerable.Range(1, 5)
+                .Select(star => new { Stars = star, Count = stars.GetValueOrDefault(star) }).ToArray();
+            var count = distribution.Sum(b => b.Count);
+            return new { d.DoctorId, d.DoctorName, d.DepartmentId, d.DepartmentName,
+                d.IsActive, Count = count,
+                Average = count == 0 ? (double?)null : distribution.Sum(b => (double)b.Stars * b.Count) / count,
+                Distribution = distribution };
+        }));
+    }
     [HttpGet("me")]
     [Authorize(Roles = "Patient")]
     public async Task<IActionResult> Mine(CancellationToken ct)
